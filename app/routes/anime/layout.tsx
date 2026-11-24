@@ -15,6 +15,7 @@ import { AnimeSchedule } from "~/components/anime-schedule";
 import { AnimeListSkeleton } from "~/components/anime-list-skeleton";
 import { AnimePagination } from "~/components/anime-pagination";
 import { AnimeRankFilter } from "~/components/anime-rank-filter";
+import { SearchFilterBar } from "~/components/search-filter-bar";
 import { SearchResultGroups } from "~/components/search-result-groups";
 import { SiteNav } from "~/components/site-nav";
 import { cn } from "~/lib/utils";
@@ -29,7 +30,7 @@ import {
 import { readAnimeListCache, rememberAnimeList } from "~/lib/bangumi/list-client-cache";
 import { loadCachedAnimeListFromRequest } from "~/lib/bangumi/server/list-load.server";
 import { SUBJECT_TYPE, SUBJECT_TYPE_ALL, type AnimeListResult } from "~/lib/bangumi/types";
-import { COVER_PRIORITY_COUNT } from "~/lib/anime-meta";
+import { COVER_PRIORITY_COUNT, getSubjectRank } from "~/lib/anime-meta";
 import { isAbortLike, throwRouteUpstreamError, upstreamFromRequest } from "~/lib/upstream";
 
 export async function loader({ request }: Route.LoaderArgs) {
@@ -121,6 +122,7 @@ export default function AnimeLayout({ loaderData }: Route.ComponentProps) {
     items,
     schedule,
     groups,
+    failedGroupCount,
     type,
     page,
     pageSize,
@@ -219,7 +221,7 @@ export default function AnimeLayout({ loaderData }: Route.ComponentProps) {
 
   useEffect(() => {
     listScrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
-  }, [page, viewLabel, typeLabel]);
+  }, [page, viewLabel, typeLabel, sort]);
 
   const listBackUrl = buildListUrl(listParamsFromSearch(searchParams));
 
@@ -238,7 +240,10 @@ export default function AnimeLayout({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
-      <SiteNav activeType={type === SUBJECT_TYPE_ALL ? undefined : type} />
+      <SiteNav
+        activeType={type === SUBJECT_TYPE_ALL ? undefined : type}
+        searchType={view === "search" ? type : SUBJECT_TYPE_ALL}
+      />
 
       <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden p-1.5 sm:p-3">
         <section
@@ -278,6 +283,10 @@ export default function AnimeLayout({ loaderData }: Route.ComponentProps) {
             ) : null}
           </div>
 
+          {view === "search" && baseParams.q ? (
+            <SearchFilterBar query={baseParams.q} type={type} sort={sort} />
+          ) : null}
+
           <div
             ref={listScrollRef}
             className={cn(
@@ -285,10 +294,13 @@ export default function AnimeLayout({ loaderData }: Route.ComponentProps) {
               isListLoading && "pointer-events-none opacity-50",
             )}
           >
-            {groups?.length ? (
+            {groups?.length ||
+            (view === "search" && type === SUBJECT_TYPE_ALL && failedGroupCount) ? (
               <SearchResultGroups
-                groups={groups}
+                groups={groups ?? []}
                 query={baseParams.q ?? ""}
+                sort={sort}
+                failedGroupCount={failedGroupCount}
                 listParams={listParams}
                 activeId={params.id}
               />
@@ -305,13 +317,15 @@ export default function AnimeLayout({ loaderData }: Route.ComponentProps) {
                     to={buildDetailUrl(it.id, listParams)}
                     active={params.id === String(it.id)}
                     priority={idx < COVER_PRIORITY_COUNT}
-                    rank={(page - 1) * pageSize + idx + 1}
+                    rank={getSubjectRank(it)}
                   />
                 ))}
               </div>
             )}
 
-            {!schedule?.length && !groups?.length ? (
+            {!schedule?.length &&
+            !groups?.length &&
+            !(view === "search" && type === SUBJECT_TYPE_ALL) ? (
               <AnimePagination
                 page={page}
                 total={total}

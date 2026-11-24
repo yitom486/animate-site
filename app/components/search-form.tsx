@@ -11,7 +11,12 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { cn } from "~/lib/utils";
-import { SUBJECT_TYPE_ALL, SUBJECT_TYPE_OPTIONS, type ListTypeValue } from "~/lib/bangumi/types";
+import {
+  SUBJECT_TYPE_ALL,
+  SUBJECT_TYPE_OPTIONS,
+  isSubjectType,
+  type ListTypeValue,
+} from "~/lib/bangumi/types";
 
 type SearchFormProps = {
   variant?: "hero" | "nav" | "drawer";
@@ -33,17 +38,36 @@ export function SearchForm({
   const typeValue = defaultType || SUBJECT_TYPE_ALL;
   const location = useLocation();
   const [query, setQuery] = useState(defaultQuery);
+  const [selectedType, setSelectedType] = useState<string>(typeValue);
 
-  // 保持关键词与 URL 搜索状态同步，方便用户在结果页继续修改或追加搜索词
+  // 保持关键词与分类范围与 URL 搜索状态同步，避免跨页搜索时范围错位
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const q = params.get("q") || "";
-    if (params.get("view") === "search" && q) {
-      setQuery(q);
-    } else if (location.pathname === "/" && !isHero) {
-      setQuery("");
+    if (isHero) {
+      setSelectedType(typeValue);
+      return;
     }
-  }, [location.pathname, location.search, isHero]);
+
+    const params = new URLSearchParams(location.search);
+    const view = params.get("view");
+    const q = params.get("q") || "";
+    const rawType = params.get("type");
+
+    if (view === "search") {
+      if (q) setQuery(q);
+      if (rawType === SUBJECT_TYPE_ALL || !rawType) {
+        setSelectedType(SUBJECT_TYPE_ALL);
+      } else if (isSubjectType(rawType)) {
+        setSelectedType(rawType);
+      } else {
+        setSelectedType(SUBJECT_TYPE_ALL);
+      }
+    } else if (location.pathname === "/") {
+      setQuery("");
+      setSelectedType(SUBJECT_TYPE_ALL);
+    } else {
+      setSelectedType(typeValue);
+    }
+  }, [location.pathname, location.search, isHero, typeValue]);
 
   // Hero：跟随外部 defaultQuery
   useEffect(() => {
@@ -61,7 +85,14 @@ export function SearchForm({
       >
         <input type="hidden" name="view" value="search" />
         <div className="flex h-11 w-full items-center gap-1.5 rounded-xl border border-border/70 bg-card px-2 shadow-2xs focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20">
-          <Select name="type" defaultValue={typeValue} items={SUBJECT_TYPE_OPTIONS}>
+          <Select
+            name="type"
+            value={selectedType}
+            onValueChange={(value) => {
+              if (value) setSelectedType(value);
+            }}
+            items={SUBJECT_TYPE_OPTIONS}
+          >
             <SelectTrigger
               size="sm"
               aria-label="搜索类型"
@@ -124,7 +155,14 @@ export function SearchForm({
         <label className="sr-only" htmlFor={isHero ? "hero-search-q" : "nav-search-q"}>
           搜索作品
         </label>
-        <Select name="type" defaultValue={typeValue} items={SUBJECT_TYPE_OPTIONS}>
+        <Select
+          name="type"
+          value={selectedType}
+          onValueChange={(value) => {
+            if (value) setSelectedType(value);
+          }}
+          items={SUBJECT_TYPE_OPTIONS}
+        >
           <SelectTrigger
             size={isHero ? "default" : "sm"}
             aria-label="搜索类型"

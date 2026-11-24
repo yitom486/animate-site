@@ -174,8 +174,17 @@ try {
     key({ view: "search", tag: "a", q: "b&q=c" }),
   );
   assert.notEqual(key({ view: "search", q: "a" }), key({ view: "search", q: "b" }));
+  assert.equal(key({ view: "search", q: "a" }), key({ view: "search", q: "a", sort: "rank" }));
+  assert.notEqual(
+    key({ view: "search", q: "a", sort: "rank" }),
+    key({ view: "search", q: "a", sort: "score" }),
+  );
+  assert.notEqual(
+    key({ view: "search", q: "a", sort: "rank" }),
+    key({ view: "search", q: "a", sort: "match" }),
+  );
   assert.notEqual(key({ sort: "rank", page: "1" }), key({ sort: "rank", page: "2" }));
-  assert.ok(key({ view: "calendar" }).includes("list:v4:"));
+  assert.ok(key({ view: "calendar" }).includes("list:v6:"));
   assert.equal(parseListQuery(new URLSearchParams("page=Infinity")).page, 1);
   assert.equal(parseListQuery(new URLSearchParams("page=2.8")).page, 2);
   assert.equal(

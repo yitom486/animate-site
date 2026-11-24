@@ -200,6 +200,12 @@ export function getFirstTag(tags?: Array<{ name: string }>): string {
   return tags?.[0]?.name ?? "";
 }
 
+/** 返回条目在所属分类下的真实站内排名；未上榜（0 或缺失）返回 undefined */
+export function getSubjectRank(item: Pick<AnimeCardData, "rating">): number | undefined {
+  const rank = item.rating?.rank;
+  return typeof rank === "number" && rank > 0 ? rank : undefined;
+}
+
 export function buildCardMeta(item: AnimeCardData) {
   const title = item.name_cn || item.name;
   const year = getYear(item.date, item.air_date);

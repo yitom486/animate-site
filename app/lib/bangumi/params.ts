@@ -1,12 +1,16 @@
 import {
   ANIME_CAT_LABEL,
+  SEARCH_SORT_DEFAULT,
   SUBJECT_TYPE,
   SUBJECT_TYPE_ALL,
   SUBJECT_TYPE_LABEL,
+  isSearchSort,
   isSubjectType,
   type ListQuery,
+  type ListSortValue,
   type ListTypeValue,
   type ListView,
+  type SearchSortValue,
   type SubjectTypeValue,
 } from "./types";
 import { shanghaiDateKey } from "./calendar-utils";
@@ -83,7 +87,15 @@ export function parseListQuery(searchParams: URLSearchParams): ListQuery {
   const typeHint = parseListType(searchParams, rawView);
   const view = rawView ? (rawView as ListView) : resolveView(searchParams, typeHint);
   const type = parseListType(searchParams, view);
-  const sort = searchParams.get("sort") === "date" ? "date" : "rank";
+  const rawSort = searchParams.get("sort") ?? "";
+  const sort: ListSortValue =
+    view === "search"
+      ? isSearchSort(rawSort)
+        ? rawSort
+        : SEARCH_SORT_DEFAULT
+      : rawSort === "date"
+        ? "date"
+        : "rank";
   const rawPage = Number(searchParams.get("page"));
   const page = Number.isFinite(rawPage) ? Math.max(1, Math.floor(rawPage)) : 1;
 
@@ -105,8 +117,14 @@ export function parseListQuery(searchParams: URLSearchParams): ListQuery {
 export function buildBaseParams(query: ListQuery): Record<string, string> {
   const params: Record<string, string> = { type: query.type };
 
-  if (query.view) params.view = query.view;
-  else params.sort = query.sort;
+  if (query.view) {
+    params.view = query.view;
+    if (query.view === "search" && query.sort !== SEARCH_SORT_DEFAULT) {
+      params.sort = query.sort;
+    }
+  } else {
+    params.sort = query.sort;
+  }
 
   if (query.cat) params.cat = query.cat;
   if (query.tag) params.tag = query.tag;
@@ -156,8 +174,17 @@ export function buildListHref(params: ListHrefParams = {}): string {
   return buildListUrl(search);
 }
 
-export function buildSearchHref(q: string, type: ListTypeValue = SUBJECT_TYPE_ALL): string {
-  return buildListHref({ view: "search", q, type });
+export function buildSearchHref(
+  q: string,
+  type: ListTypeValue = SUBJECT_TYPE_ALL,
+  sort?: SearchSortValue,
+): string {
+  return buildListHref({
+    view: "search",
+    q,
+    type,
+    sort: sort && sort !== SEARCH_SORT_DEFAULT ? sort : undefined,
+  });
 }
 
 export function buildDetailUrl(id: string | number, listParams: URLSearchParams): string {
@@ -172,7 +199,7 @@ export function buildDetailUrl(id: string | number, listParams: URLSearchParams)
 export function listCacheKey(searchParams: URLSearchParams): string {
   const query = parseListQuery(searchParams);
   // 结构化编码避免 q/tag 中的 &、= 与字段分隔符发生碰撞。
-  return `list:v4:${JSON.stringify([
+  return `list:v6:${JSON.stringify([
     query.type,
     query.view,
     query.sort,

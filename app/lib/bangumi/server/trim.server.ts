@@ -22,7 +22,12 @@ export function trimSubject(raw: RawSubject): AnimeCardData {
     rating: raw.rating
       ? {
           score: raw.rating.score,
-          rank: raw.rating.rank,
+          rank:
+            typeof raw.rating.rank === "number" && raw.rating.rank > 0
+              ? raw.rating.rank
+              : typeof raw.rank === "number" && raw.rank > 0
+                ? raw.rank
+                : undefined,
           total: raw.rating.total,
         }
       : undefined,

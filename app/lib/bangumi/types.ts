@@ -66,9 +66,31 @@ export const ANIME_CAT_LABEL: Record<string, string> = {
 /** 列表视图模式 */
 export type ListView = "" | "calendar" | "heat" | "cat" | "tag" | "search" | "season" | "links";
 
+/** 搜索排序方式（对应 Bangumi POST /v0/search/subjects 的 sort 枚举） */
+export type SearchSortValue = "rank" | "score" | "match" | "heat";
+
+/** 列表统一排序值：榜单/浏览为 rank|date，搜索支持 rank|score|match|heat */
+export type ListSortValue = "rank" | "date" | SearchSortValue;
+
+export const SEARCH_SORT_DEFAULT: SearchSortValue = "rank";
+
+export const SEARCH_SORT_OPTIONS: Array<{
+  value: SearchSortValue;
+  label: string;
+}> = [
+  { value: "rank", label: "综合排名" },
+  { value: "score", label: "原始评分" },
+  { value: "match", label: "相关性" },
+  { value: "heat", label: "收藏热度" },
+];
+
+export function isSearchSort(sort: string): sort is SearchSortValue {
+  return sort === "rank" || sort === "score" || sort === "match" || sort === "heat";
+}
+
 export type ListQuery = {
   type: ListTypeValue;
-  sort: "rank" | "date";
+  sort: ListSortValue;
   view: ListView;
   page: number;
   cat: string;
@@ -107,6 +129,8 @@ export type AnimeListResult = {
   schedule?: CalendarDayGroup[];
   /** 全类型搜索：按条目类型分块（view=search 且 type=all 时有值） */
   groups?: SearchGroup[];
+  /** 全类型搜索中加载失败的分类数量（用于局部降级提示） */
+  failedGroupCount?: number;
   type: string;
   sort: string;
   view: string;

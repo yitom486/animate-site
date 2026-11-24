@@ -1,6 +1,9 @@
 import type { AnimeCardData } from "~/lib/anime-meta";
+import type { SearchSortValue } from "../types";
 
 export type RawSubject = AnimeCardData & {
+  /** Legacy /calendar 等接口将排名放在顶层 rank 字段 */
+  rank?: number;
   summary?: string;
   infobox?: unknown;
   collection?: unknown;
@@ -16,10 +19,11 @@ export type SubjectListResponse = {
 
 export type SearchSubjectsBody = {
   keyword?: string;
-  sort?: "match" | "heat" | "rank";
+  sort?: SearchSortValue;
   filter?: {
     type?: number[];
     tag?: string[];
     air_date?: string[];
+    rank?: string[];
   };
 };
