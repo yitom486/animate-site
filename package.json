@@ -11,6 +11,7 @@
     "lint": "oxlint .",
     "check:theme": "bun run scripts/check-ui-theme.ts",
     "check:cache": "bun run scripts/check-cache.ts",
+    "check:otel": "bun run scripts/check-otel.ts",
     "check:queries": "bun run scripts/check-client-queries.ts",
     "check:bilibili": "bun run scripts/check-bilibili.ts",
     "check:bilibili-metadata": "bun run scripts/check-bilibili-metadata.ts",

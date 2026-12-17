@@ -11,9 +11,18 @@ crons = ["*/15 * * * *"]
 
 [observability]
 enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
 
 [observability.traces]
 enabled = true
+head_sampling_rate = 1
+persist = true
 
 [[d1_databases]]
 binding = "NEWS_DB"
