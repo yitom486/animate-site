@@ -13,7 +13,15 @@ import { normalizeSourceUrl } from "./url";
 import { decorativeNewsImageSql, usableNewsCoverUrl } from "./cover";
 import { STALE_NEWS_REVISION_SQL } from "./revision";
 
-const MAX_FEED_BYTES = 2 * 1024 * 1024;
+const MAX_FEED_BYTES = 4 * 1024 * 1024;
+
+type ExistingArticleMeta = {
+  guid: string;
+  published_at: number;
+  push_version: number | null;
+  content_len: number;
+  has_img: number;
+};
 
 type ArticleMergeRow = {
   id: string;
@@ -340,12 +348,45 @@ async function syncOneFeedSource(
       return { id: feedId, status: "not-modified" as const };
     }
     if (!response.ok) throw new NewsSyncError(`RSS HTTP ${response.status}`);
-    const articles = parseNewsRss(await readFeedBody(response), channel)
-      .map((article) => ({
-        ...article,
-        sourceUrl: normalizeSourceUrl(article.sourceUrl),
-      }))
-      .filter((article) => article.publishedAt >= now - NEWS_RETENTION_MS);
+    const bodyText = await readFeedBody(response);
+    let existingByGuid: Map<string, ExistingArticleMeta> | undefined;
+    if (!force) {
+      const existingRows = (
+        await db
+          .prepare(
+            `SELECT guid, published_at, push_version, length(content_html) AS content_len,
+                    (CASE WHEN content_html LIKE '%<img%' THEN 1 ELSE 0 END) AS has_img
+             FROM news_articles WHERE channel = ?`,
+          )
+          .bind(channel)
+          .all<ExistingArticleMeta>()
+      ).results;
+      existingByGuid = new Map(existingRows.map((row) => [row.guid, row]));
+    }
+    const articles = parseNewsRss(bodyText, channel, {
+      minPublishedAt: now - NEWS_RETENTION_MS,
+      shouldSkip: existingByGuid
+        ? ({ guid, publishedAt, version, rawBody }) => {
+            const existing = existingByGuid.get(guid);
+            if (!existing) return false;
+            // 已有更新或同版本的成品记录时直接跳过重复清洗，降低 Worker CPU 消耗
+            if (existing.push_version != null) {
+              if (publishedAt < existing.published_at) return true;
+              if (publishedAt === existing.published_at) {
+                return version == null || version <= existing.push_version;
+              }
+              return false;
+            }
+            if (version != null || publishedAt > existing.published_at) return false;
+            if (!existing.has_img && /<img\b/i.test(rawBody)) return false;
+            if (rawBody.length > existing.content_len * 1.25) return false;
+            return true;
+          }
+        : undefined,
+    }).map((article) => ({
+      ...article,
+      sourceUrl: normalizeSourceUrl(article.sourceUrl),
+    }));
     const statements = await newsArticleUpsertStatements(db, articles, now);
     // 最后才推进 ETag；D1 batch 事务中任一写入失败，不丢掉下次重试机会。
     statements.push(
@@ -416,8 +457,8 @@ export async function syncNewsFeeds(
       );
     }
   }
-  // 仅在本次有源写入更新或强制同步时执行全表去重，避免无变更定时轮询反复扫描整张 news_articles 表消耗 CPU 与 D1 读配额。
-  if (force || results.some((result) => result.status === "updated")) {
+  // 仅在本次有新稿写入或强制同步时执行全表去重，避免无变更定时轮询反复扫描整张 news_articles 表消耗 CPU 与 D1 读配额。
+  if (force || results.some((result) => result.status === "updated" && result.count > 0)) {
     await collapseDuplicateNewsArticles(db, now);
   }
   // 仅按保留期限清理，不按源内是否仍存在来删除。
