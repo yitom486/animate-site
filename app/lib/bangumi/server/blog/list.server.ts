@@ -113,21 +113,26 @@ function parseBlogList(html: string, section: BlogSection): BgmBlogItem[] {
 export async function fetchBlogListPage(section: BlogSection, page = 1): Promise<BgmBlogPage> {
   const safePage = Math.max(1, Math.floor(Number(page) || 1));
 
-  return withCache(pageCache, `bgm:blog:html:v2:${section}:${safePage}`, async () => {
-    const res = await fetch(`${BGM_WEB}/${section}/blog?page=${safePage}`, {
-      headers: headersFor(section),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
+  return withCache(
+    pageCache,
+    `bgm:blog:html:v2:${section}:${safePage}`,
+    async () => {
+      const res = await fetch(`${BGM_WEB}/${section}/blog?page=${safePage}`, {
+        headers: headersFor(section),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
 
-    if (!res.ok) {
-      throw new Error(`Bangumi blog HTTP ${res.status}`);
-    }
+      if (!res.ok) {
+        throw new Error(`Bangumi blog HTTP ${res.status}`);
+      }
 
-    const html = await res.text();
-    const items = parseBlogList(html, section);
+      const html = await res.text();
+      const items = parseBlogList(html, section);
 
-    return { items, page: safePage, hasMore: items.length >= PAGE_SIZE };
-  });
+      return { items, page: safePage, hasMore: items.length >= PAGE_SIZE };
+    },
+    { useEdge: true },
+  );
 }
 
 /** @deprecated 使用 fetchBlogListPage("anime", page) */

@@ -1,6 +1,7 @@
 import { bgmGetNext } from "./client.server";
 import { BGM_API_ROUTES } from "./api-routes.server";
-import { BGM_TIMEOUT_MS } from "./config.server";
+import { BGM_TIMEOUT_MS, CACHE_MAX_ENTRIES, CACHE_TTL_LIST_MS } from "./config.server";
+import { createCache, withCache } from "~/lib/cache";
 import { isAbortLike } from "~/lib/upstream";
 import type { UpstreamRequestOptions } from "~/lib/upstream";
 import type {
@@ -74,7 +75,17 @@ function trimReview(x: RawReview): SubjectReview {
   };
 }
 
-/** GET next p1：吐槽分页 */
+const commentsPageCache = createCache<CommentPage>({
+  ttlMs: CACHE_TTL_LIST_MS,
+  maxEntries: CACHE_MAX_ENTRIES.list,
+});
+
+const reviewsPageCache = createCache<ReviewPage>({
+  ttlMs: CACHE_TTL_LIST_MS,
+  maxEntries: CACHE_MAX_ENTRIES.list,
+});
+
+/** GET next p1：吐槽分页（L1 + L2 边缘缓存） */
 export async function fetchCommentsPage(
   id: string,
   offset = 0,
@@ -82,22 +93,29 @@ export async function fetchCommentsPage(
   options?: UpstreamRequestOptions,
 ): Promise<CommentPage> {
   try {
-    const c = await bgmGetNext<ListResp<RawComment>>(
-      BGM_API_ROUTES.subjectComments(id),
-      { limit, offset },
-      commentOpts(options),
+    return await withCache(
+      commentsPageCache,
+      `comments:v1:${id}:${offset}:${limit}`,
+      async () => {
+        const c = await bgmGetNext<ListResp<RawComment>>(
+          BGM_API_ROUTES.subjectComments(id),
+          { limit, offset },
+          commentOpts({ timeoutMs: options?.timeoutMs }),
+        );
+        return {
+          items: (c.data ?? []).filter((x) => x.comment?.trim()).map(trimComment),
+          total: c.total ?? 0,
+        };
+      },
+      { signal: options?.signal, useEdge: true, onStatus: options?.onCacheStatus },
     );
-    return {
-      items: (c.data ?? []).filter((x) => x.comment?.trim()).map(trimComment),
-      total: c.total ?? 0,
-    };
   } catch (error) {
     if (isAbortLike(error)) throw error;
     return { items: [], total: 0 };
   }
 }
 
-/** GET next p1：评论分页 */
+/** GET next p1：评论分页（L1 + L2 边缘缓存） */
 export async function fetchReviewsPage(
   id: string,
   offset = 0,
@@ -105,12 +123,19 @@ export async function fetchReviewsPage(
   options?: UpstreamRequestOptions,
 ): Promise<ReviewPage> {
   try {
-    const r = await bgmGetNext<ListResp<RawReview>>(
-      BGM_API_ROUTES.subjectReviews(id),
-      { limit, offset },
-      commentOpts(options),
+    return await withCache(
+      reviewsPageCache,
+      `reviews:v1:${id}:${offset}:${limit}`,
+      async () => {
+        const r = await bgmGetNext<ListResp<RawReview>>(
+          BGM_API_ROUTES.subjectReviews(id),
+          { limit, offset },
+          commentOpts({ timeoutMs: options?.timeoutMs }),
+        );
+        return { items: (r.data ?? []).map(trimReview), total: r.total ?? 0 };
+      },
+      { signal: options?.signal, useEdge: true, onStatus: options?.onCacheStatus },
     );
-    return { items: (r.data ?? []).map(trimReview), total: r.total ?? 0 };
   } catch (error) {
     if (isAbortLike(error)) throw error;
     return { items: [], total: 0 };

@@ -66,6 +66,8 @@ export function isBangumiHost(hostname: string): boolean {
   );
 }
 
+const BGM_FAST_URL_RE = /^https:\/\/([^/]+)(\/.*)?$/i;
+
 /**
  * 将 Bangumi 图片 URL 转换为通过本项目边缘代理的 URL，解决国内直连 lain.bgm.tv 被阻断的问题
  */
@@ -76,6 +78,15 @@ export function toProxiedImageUrl(url?: string): string | undefined {
 
   // 已经是代理地址或站内相对路径或 data: URL
   if (normalized.startsWith("/") || normalized.startsWith("data:")) {
+    return normalized;
+  }
+
+  const fast = BGM_FAST_URL_RE.exec(normalized);
+  if (fast) {
+    const hostname = fast[1].split(":")[0].toLowerCase();
+    if (isBangumiHost(hostname)) {
+      return `/api/img?url=${encodeURIComponent(normalized)}`;
+    }
     return normalized;
   }
 
@@ -107,6 +118,8 @@ export function proxySubjectImages<T extends Record<string, string | undefined>>
   return proxied as T;
 }
 
+const LAIN_LARGE_PATH_RE = /^(?:\/r\/\d+)?\/(pic\/cover\/l\/.+)$/i;
+
 /**
  * 从 lain.bgm.tv 封面 URL 提取 `pic/cover/l/...` 路径。
  * 仅 large（/l/）可套 /r/N/；/c/ /m/ 等变体不可靠，不推导。
@@ -114,20 +127,29 @@ export function proxySubjectImages<T extends Record<string, string | undefined>>
 function extractLainLargePath(url: string): string | null {
   let target = url;
   if (target.startsWith("/api/img?url=")) {
+    const amp = target.indexOf("&", 13);
+    const encoded = amp === -1 ? target.slice(13) : target.slice(13, amp);
     try {
-      const u = new URL(target, "https://dummy.local");
-      const param = u.searchParams.get("url");
-      if (param) target = param;
+      target = decodeURIComponent(encoded);
     } catch {
       // ignore
     }
   }
   const https = toHttps(target);
   if (!https) return null;
+  const fast = BGM_FAST_URL_RE.exec(https);
+  if (fast) {
+    const hostname = fast[1].split(":")[0].toLowerCase();
+    if (!isBangumiHost(hostname)) return null;
+    const rawPath = fast[2] ?? "";
+    const qIdx = rawPath.indexOf("?");
+    const pathname = qIdx === -1 ? rawPath : rawPath.slice(0, qIdx);
+    return LAIN_LARGE_PATH_RE.exec(pathname)?.[1] ?? null;
+  }
   try {
     const { hostname, pathname } = new URL(https);
     if (!isBangumiHost(hostname)) return null;
-    const match = pathname.match(/^(?:\/r\/\d+)?\/(pic\/cover\/l\/.+)$/i);
+    const match = LAIN_LARGE_PATH_RE.exec(pathname);
     return match?.[1] ?? null;
   } catch {
     return null;

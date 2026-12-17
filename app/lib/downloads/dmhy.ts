@@ -72,17 +72,22 @@ function parseDmhyRss(xml: string): DownloadItem[] {
 }
 
 async function searchByKeyword(keyword: string): Promise<DownloadItem[]> {
-  return withCache(cache, `dmhy:${keyword}`, async () => {
-    const url = new URL(DMHY_RSS);
-    url.searchParams.set("sort_id", DMHY_SORT_ANIME);
-    url.searchParams.set("keyword", keyword);
-    const res = await fetch(url.toString(), {
-      headers: HEADERS,
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) throw new Error(`dmhy RSS HTTP ${res.status}`);
-    return parseDmhyRss(await res.text());
-  });
+  return withCache(
+    cache,
+    `dmhy:${keyword}`,
+    async () => {
+      const url = new URL(DMHY_RSS);
+      url.searchParams.set("sort_id", DMHY_SORT_ANIME);
+      url.searchParams.set("keyword", keyword);
+      const res = await fetch(url.toString(), {
+        headers: HEADERS,
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`dmhy RSS HTTP ${res.status}`);
+      return parseDmhyRss(await res.text());
+    },
+    { useEdge: true },
+  );
 }
 
 export async function fetchDmhyDownloads(keywords: string[]): Promise<DownloadItem[]> {

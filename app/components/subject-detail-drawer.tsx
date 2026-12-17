@@ -90,6 +90,10 @@ export function SubjectDetailDrawer({ id, onClose }: SubjectDetailDrawerProps) {
   const staffRows = Object.entries(staff).filter(([, v]) => Boolean(v));
   const mainEpisodes = episodes.filter((e) => e.type === 0);
 
+  if (!isOpen && activeId == null) {
+    return null;
+  }
+
   return (
     <DialogPrimitive.Root
       open={isOpen}

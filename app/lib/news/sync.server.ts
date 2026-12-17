@@ -149,8 +149,10 @@ export async function collapseDuplicateNewsArticles(db: D1Database, now = Date.n
       )
       .all<ArticleMergeRow>()
   ).results;
+  const rawSourceUrlById = new Map<string, string>();
   const groups = new Map<string, ArticleMergeRow[]>();
   for (const row of rows) {
+    rawSourceUrlById.set(row.id, row.source_url);
     let normalized: string;
     try {
       normalized = normalizeSourceUrl(row.source_url);
@@ -168,7 +170,7 @@ export async function collapseDuplicateNewsArticles(db: D1Database, now = Date.n
   for (const group of groups.values()) {
     if (group.length === 1) {
       const only = group[0]!;
-      if (only.source_url !== rows.find((row) => row.id === only.id)?.source_url) {
+      if (only.source_url !== rawSourceUrlById.get(only.id)) {
         statements.push(
           db
             .prepare("UPDATE news_articles SET source_url = ?, updated_at = ? WHERE id = ?")
@@ -414,7 +416,10 @@ export async function syncNewsFeeds(
       );
     }
   }
-  await collapseDuplicateNewsArticles(db, now);
+  // 仅在本次有源写入更新或强制同步时执行全表去重，避免无变更定时轮询反复扫描整张 news_articles 表消耗 CPU 与 D1 读配额。
+  if (force || results.some((result) => result.status === "updated")) {
+    await collapseDuplicateNewsArticles(db, now);
+  }
   // 仅按保留期限清理，不按源内是否仍存在来删除。
   await db
     .prepare("DELETE FROM news_articles WHERE published_at < ?")

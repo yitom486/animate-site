@@ -40,16 +40,20 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   try {
     const data = await fetchCachedDetail(id, upstreamFromRequest(request));
 
-    // 深度克隆以避免直接修改内存中的共享缓存
-    const clonedData = JSON.parse(JSON.stringify(data)) as DetailPayload;
+    // 浅拷贝替换 subject.images，避免修改共享缓存，省去整份详情 JSON 深拷贝 CPU 开销
+    const proxiedImages = data.subject.images
+      ? (proxySubjectImages(data.subject.images) ?? data.subject.images)
+      : data.subject.images;
 
-    // 将图片链接全部转为通过边缘代理加速，解决国内直连被阻断问题
-    if (clonedData.subject.images) {
-      clonedData.subject.images =
-        proxySubjectImages(clonedData.subject.images) ?? clonedData.subject.images;
-    }
-
-    return clonedData;
+    return proxiedImages === data.subject.images
+      ? data
+      : {
+          ...data,
+          subject: {
+            ...data.subject,
+            images: proxiedImages,
+          },
+        };
   } catch (err) {
     throwRouteUpstreamError(err);
   }

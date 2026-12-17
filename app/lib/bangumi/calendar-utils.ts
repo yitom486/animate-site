@@ -1,6 +1,9 @@
 /** 站点时区：放送「今日」与排行年份一律按北京时间，避免 Worker UTC 串日。 */
 export const SITE_TIME_ZONE = "Asia/Shanghai";
 
+/** Asia/Shanghai 固定为 UTC+8（无夏令时），直接做整数偏移，避免每次构造 Intl.DateTimeFormat 消耗 Worker CPU。 */
+const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
+
 type ZonedParts = {
   year: number;
   month: number;
@@ -12,42 +15,18 @@ type ZonedParts = {
   second: number;
 };
 
-const weekdayShortToId: Record<string, number> = {
-  Mon: 1,
-  Tue: 2,
-  Wed: 3,
-  Thu: 4,
-  Fri: 5,
-  Sat: 6,
-  Sun: 7,
-};
-
 /** 把任意瞬间解释为 Asia/Shanghai 的年月日与星期。 */
 export function getShanghaiParts(date = new Date()): ZonedParts {
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone: SITE_TIME_ZONE,
-    weekday: "short",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  });
-  const map: Record<string, string> = {};
-  for (const part of fmt.formatToParts(date)) {
-    if (part.type !== "literal") map[part.type] = part.value;
-  }
-  const weekdayId = weekdayShortToId[map.weekday ?? ""] ?? 1;
+  const shifted = new Date(date.getTime() + SHANGHAI_OFFSET_MS);
+  const utcDay = shifted.getUTCDay();
   return {
-    year: Number(map.year),
-    month: Number(map.month),
-    day: Number(map.day),
-    weekdayId,
-    hour: Number(map.hour),
-    minute: Number(map.minute),
-    second: Number(map.second),
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+    weekdayId: utcDay === 0 ? 7 : utcDay,
+    hour: shifted.getUTCHours(),
+    minute: shifted.getUTCMinutes(),
+    second: shifted.getUTCSeconds(),
   };
 }
 

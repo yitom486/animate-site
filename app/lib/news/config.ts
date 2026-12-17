@@ -25,13 +25,15 @@ export function newsListHref(channel?: NewsChannel, page = 1) {
   return `/news${query.size ? `?${query}` : ""}`;
 }
 
+const NEWS_DATE_FORMATTER = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  month: "numeric",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 export function formatNewsDate(iso?: string) {
   if (!iso || !Number.isFinite(Date.parse(iso))) return "";
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(iso));
+  return NEWS_DATE_FORMATTER.format(new Date(iso));
 }

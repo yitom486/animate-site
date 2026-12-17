@@ -107,7 +107,19 @@ type SiteNavProps = { activeType?: string; searchType?: string };
 export function SiteNav({ activeType, searchType = SUBJECT_TYPE_ALL }: SiteNavProps) {
   const location = useLocation();
   const [menuValue, setMenuValue] = useState<string | null>(null);
+  const [menuOpened, setMenuOpened] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [drawerMounted, setDrawerMounted] = useState(false);
+
+  const handleMenuChange = (next: string | null) => {
+    if (next !== null && !menuOpened) setMenuOpened(true);
+    setMenuValue(next);
+  };
+
+  const handleMobileOpenChange = (next: boolean) => {
+    if (next && !drawerMounted) setDrawerMounted(true);
+    setMobileOpen(next);
+  };
 
   useEffect(() => {
     setMenuValue(null);
@@ -122,7 +134,7 @@ export function SiteNav({ activeType, searchType = SUBJECT_TYPE_ALL }: SiteNavPr
       : activeType;
 
   return (
-    <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
+    <Dialog open={mobileOpen} onOpenChange={handleMobileOpenChange}>
       <header className="fixed inset-x-0 top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-md transform-gpu">
         <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-2 px-4 sm:gap-4 sm:px-6">
           {/* 移动端汉堡菜单 */}
@@ -154,7 +166,7 @@ export function SiteNav({ activeType, searchType = SUBJECT_TYPE_ALL }: SiteNavPr
 
           {/* 统一的一级主导航栏（动画 / 书籍 / 音乐 / 游戏 / 三次元 / 资讯 / 社区日志） */}
           <nav aria-label="全站导航" className="hidden flex-1 justify-center lg:flex">
-            <NavigationMenu align="center" value={menuValue} onValueChange={setMenuValue}>
+            <NavigationMenu align="center" value={menuValue} onValueChange={handleMenuChange}>
               <NavigationMenuList className="gap-0.5">
                 {ALL_NAV_MENUS.map((menu) => {
                   const isActive = currentActive === menu.type;
@@ -170,30 +182,34 @@ export function SiteNav({ activeType, searchType = SUBJECT_TYPE_ALL }: SiteNavPr
                         {menu.label}
                       </NavigationMenuTrigger>
                       <NavigationMenuContent>
-                        <ul className="grid max-h-[min(70vh,480px)] w-72 gap-1 overflow-y-auto p-2">
-                          {menu.links.map(({ to, title, desc, icon: Icon }) => (
-                            <li key={to}>
-                              <NavigationMenuLink
-                                render={
-                                  <Link
-                                    to={to}
-                                    prefetch="intent"
-                                    onClick={() => setMenuValue(null)}
-                                  />
-                                }
-                                className="flex-col items-start gap-0.5"
-                              >
-                                <span className="flex items-center gap-2 text-sm font-medium">
-                                  <Icon className="size-4 text-primary" />
-                                  {title}
-                                </span>
-                                {desc ? (
-                                  <span className="pl-6 text-xs text-muted-foreground">{desc}</span>
-                                ) : null}
-                              </NavigationMenuLink>
-                            </li>
-                          ))}
-                        </ul>
+                        {menuOpened ? (
+                          <ul className="grid max-h-[min(70vh,480px)] w-72 gap-1 overflow-y-auto p-2">
+                            {menu.links.map(({ to, title, desc, icon: Icon }) => (
+                              <li key={to}>
+                                <NavigationMenuLink
+                                  render={
+                                    <Link
+                                      to={to}
+                                      prefetch="intent"
+                                      onClick={() => setMenuValue(null)}
+                                    />
+                                  }
+                                  className="flex-col items-start gap-0.5"
+                                >
+                                  <span className="flex items-center gap-2 text-sm font-medium">
+                                    <Icon className="size-4 text-primary" />
+                                    {title}
+                                  </span>
+                                  {desc ? (
+                                    <span className="pl-6 text-xs text-muted-foreground">
+                                      {desc}
+                                    </span>
+                                  ) : null}
+                                </NavigationMenuLink>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
                       </NavigationMenuContent>
                     </NavigationMenuItem>
                   );
@@ -215,7 +231,7 @@ export function SiteNav({ activeType, searchType = SUBJECT_TYPE_ALL }: SiteNavPr
               variant="ghost"
               size="icon-lg"
               type="button"
-              onClick={() => setMobileOpen(true)}
+              onClick={() => handleMobileOpenChange(true)}
               aria-label="打开侧边栏搜索"
               className="text-muted-foreground hover:text-primary"
             >
@@ -229,62 +245,64 @@ export function SiteNav({ activeType, searchType = SUBJECT_TYPE_ALL }: SiteNavPr
 
       <div className="h-16 shrink-0" aria-hidden="true" />
 
-      {/* 移动端侧边抽屉导航 */}
-      <DialogContent className="inset-y-0 left-0 top-0 flex h-dvh w-[min(90vw,24rem)] max-w-sm translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0">
-        <DialogHeader className="border-b border-border px-5 py-4 pr-12">
-          <DialogTitle className="flex items-center gap-2 font-serif text-lg">
-            <Leaf className="size-5 text-primary" />
-            亚域空间
-          </DialogTitle>
-          <DialogDescription>作品分类、情报资讯与社区日志</DialogDescription>
-        </DialogHeader>
+      {/* 移动端侧边抽屉导航：仅在首次打开后挂载内部导航树，避免每次 SSR 渲染隐藏的 40+ 链接与搜索表单，同时保留关闭动画 */}
+      {drawerMounted ? (
+        <DialogContent className="inset-y-0 left-0 top-0 flex h-dvh w-[min(90vw,24rem)] max-w-sm translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0">
+          <DialogHeader className="border-b border-border px-5 py-4 pr-12">
+            <DialogTitle className="flex items-center gap-2 font-serif text-lg">
+              <Leaf className="size-5 text-primary" />
+              亚域空间
+            </DialogTitle>
+            <DialogDescription>作品分类、情报资讯与社区日志</DialogDescription>
+          </DialogHeader>
 
-        {/* 侧边栏专属全功能搜索框 */}
-        <div className="border-b border-border/70 bg-muted/20 p-4">
-          <SearchForm
-            variant="drawer"
-            defaultType={searchType}
-            onSearchSubmit={() => setMobileOpen(false)}
-          />
-        </div>
+          {/* 侧边栏专属全功能搜索框 */}
+          <div className="border-b border-border/70 bg-muted/20 p-4">
+            <SearchForm
+              variant="drawer"
+              defaultType={searchType}
+              onSearchSubmit={() => setMobileOpen(false)}
+            />
+          </div>
 
-        <nav aria-label="移动导航" className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
-          {ALL_NAV_MENUS.map((menu) => (
-            <Collapsible key={menu.type} defaultOpen={currentActive === menu.type}>
-              <CollapsibleTrigger
-                render={<Button variant="ghost" className="group h-11 w-full justify-between" />}
-              >
-                <span className={cn(currentActive === menu.type && "font-bold text-primary")}>
-                  {menu.label}
-                </span>
-                <ChevronDown className="size-4 transition-transform group-aria-expanded:rotate-180" />
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <ul className="ml-3 space-y-1 border-l border-border py-1 pl-3">
-                  {menu.links.map(({ to, title, desc, icon: Icon }) => (
-                    <li key={to}>
-                      <Link
-                        to={to}
-                        prefetch="intent"
-                        onClick={() => setMobileOpen(false)}
-                        className="flex flex-col rounded-md px-3 py-2 text-sm transition-colors hover:bg-muted"
-                      >
-                        <span className="flex items-center gap-2 font-medium text-foreground">
-                          <Icon className="size-4 text-primary" />
-                          {title}
-                        </span>
-                        {desc ? (
-                          <span className="pl-6 text-xs text-muted-foreground">{desc}</span>
-                        ) : null}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </CollapsibleContent>
-            </Collapsible>
-          ))}
-        </nav>
-      </DialogContent>
+          <nav aria-label="移动导航" className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
+            {ALL_NAV_MENUS.map((menu) => (
+              <Collapsible key={menu.type} defaultOpen={currentActive === menu.type}>
+                <CollapsibleTrigger
+                  render={<Button variant="ghost" className="group h-11 w-full justify-between" />}
+                >
+                  <span className={cn(currentActive === menu.type && "font-bold text-primary")}>
+                    {menu.label}
+                  </span>
+                  <ChevronDown className="size-4 transition-transform group-aria-expanded:rotate-180" />
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <ul className="ml-3 space-y-1 border-l border-border py-1 pl-3">
+                    {menu.links.map(({ to, title, desc, icon: Icon }) => (
+                      <li key={to}>
+                        <Link
+                          to={to}
+                          prefetch="intent"
+                          onClick={() => setMobileOpen(false)}
+                          className="flex flex-col rounded-md px-3 py-2 text-sm transition-colors hover:bg-muted"
+                        >
+                          <span className="flex items-center gap-2 font-medium text-foreground">
+                            <Icon className="size-4 text-primary" />
+                            {title}
+                          </span>
+                          {desc ? (
+                            <span className="pl-6 text-xs text-muted-foreground">{desc}</span>
+                          ) : null}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </CollapsibleContent>
+              </Collapsible>
+            ))}
+          </nav>
+        </DialogContent>
+      ) : null}
     </Dialog>
   );
 }

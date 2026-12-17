@@ -14,10 +14,11 @@ type CachedImage = {
   contentType: string;
 };
 
-// 1. 进程内内存 LRU 缓存（L1 缓存）：在本地开发与 Worker Isolate 内提供 0ms 响应，避免频繁穿透到 Bangumi 源站
+// 1. 进程内内存 LRU 缓存（L1 缓存）：仅缓存小尺寸热图并严控上限，避免占满 Worker 128MB 内存触发 GC/资源超限
+const IMG_MEM_MAX_BYTES = 200 * 1024;
 const imgMemoryCache = createCache<CachedImage>({
-  ttlMs: 24 * 60 * 60 * 1000, // 24 小时
-  maxEntries: 400,
+  ttlMs: 30 * 60 * 1000, // 30 分钟
+  maxEntries: 48,
 });
 
 // 2. 并发请求合并：多个卡片并发请求相同图片时共享同一个 upstream promise，防止突发流量触发源站断开
@@ -29,7 +30,7 @@ const inFlightFetches = new Map<string, Promise<CachedImage>>();
  */
 async function fetchImageWithRetry(
   url: string,
-  maxRetries = 2,
+  maxRetries = 1,
 ): Promise<{ buffer: ArrayBuffer; contentType: string }> {
   let lastError: unknown;
 
@@ -42,7 +43,7 @@ async function fetchImageWithRetry(
           Referer: "https://bgm.tv/",
           Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
         },
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(5000),
       });
 
       if (res.ok) {
@@ -61,7 +62,7 @@ async function fetchImageWithRetry(
       lastError = err;
       if (attempt < maxRetries) {
         // 短暂退避后重试，平滑瞬时网络抖动
-        await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+        await new Promise((resolve) => setTimeout(resolve, 200));
       }
     }
   }
@@ -72,11 +73,11 @@ async function fetchImageWithRetry(
 /**
  * Bangumi 资源图片边缘反向代理
  * - 解决国内直连 lain.bgm.tv 被阻断（SNI 重置/无法连接）的问题
- * - 进程内 L1 LRU 缓存 + 并发合并 + 自动容错重试
- * - Cloudflare 边缘 CDN 缓存（L2 caches.default）
+ * - 有界进程内 L1 LRU 缓存 + 并发合并 + 自动容错重试
+ * - Cloudflare 边缘 CDN 缓存（L2 caches.default，规范化缓存键 + waitUntil 异步回写）
  * - 仅白名单放行 Bangumi 静态资源域名，防止被当成开放代理滥用
  */
-export async function loader({ request }: Route.LoaderArgs) {
+export async function loader({ request, context }: Route.LoaderArgs) {
   const reqUrl = new URL(request.url);
   const target = reqUrl.searchParams.get("url");
 
@@ -112,13 +113,18 @@ export async function loader({ request }: Route.LoaderArgs) {
     });
   }
 
-  // 2. 尝试从 Cloudflare 边缘缓存（L2）读取
+  // 2. 尝试从 Cloudflare 边缘缓存（L2）读取（规范化 key，避免 Cookie/Header 差异导致缓存碎片）
   const cacheStorage =
     typeof caches === "undefined" ? undefined : (caches as CacheStorage & { default?: Cache });
   const cfCache = cacheStorage?.default ?? null;
-  if (cfCache) {
+  const edgeCacheKey = cfCache
+    ? new Request(`https://img-cache.internal/v1?url=${encodeURIComponent(targetStr)}`, {
+        method: "GET",
+      })
+    : null;
+  if (cfCache && edgeCacheKey) {
     try {
-      const cached = await cfCache.match(request);
+      const cached = await cfCache.match(edgeCacheKey);
       if (cached) {
         return cached;
       }
@@ -131,12 +137,14 @@ export async function loader({ request }: Route.LoaderArgs) {
   let fetchPromise = inFlightFetches.get(targetStr);
   if (!fetchPromise) {
     fetchPromise = (async () => {
-      const { buffer, contentType } = await fetchImageWithRetry(targetStr, 2);
+      const { buffer, contentType } = await fetchImageWithRetry(targetStr, 1);
       const cachedData: CachedImage = {
         body: buffer,
         contentType,
       };
-      imgMemoryCache.set(targetStr, cachedData);
+      if (buffer.byteLength <= IMG_MEM_MAX_BYTES) {
+        imgMemoryCache.set(targetStr, cachedData);
+      }
       return cachedData;
     })();
 
@@ -159,13 +167,18 @@ export async function loader({ request }: Route.LoaderArgs) {
       headers,
     });
 
-    // 写入 Cloudflare 边缘缓存
-    if (cfCache) {
-      try {
-        const responseToCache = response.clone();
-        await cfCache.put(request, responseToCache);
-      } catch {
+    // 写入 Cloudflare 边缘缓存（优先交由 waitUntil 异步写入，不阻塞图片返回）
+    if (cfCache && edgeCacheKey) {
+      const putPromise = cfCache.put(edgeCacheKey, response.clone()).catch(() => {
         // 忽略写入缓存失败
+      });
+      const waitUntil = (
+        context as { cloudflare?: { ctx?: { waitUntil?: (p: Promise<unknown>) => void } } }
+      )?.cloudflare?.ctx?.waitUntil;
+      if (typeof waitUntil === "function") {
+        waitUntil(putPromise);
+      } else {
+        await putPromise;
       }
     }
 

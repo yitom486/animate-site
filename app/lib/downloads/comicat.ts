@@ -69,15 +69,20 @@ function parseComicatHtml(html: string): DownloadItem[] {
 }
 
 async function searchByKeyword(keyword: string): Promise<DownloadItem[]> {
-  return withCache(cache, `comicat:${keyword}`, async () => {
-    const url = `${COMICAT}/search.php?keyword=${encodeURIComponent(keyword)}`;
-    const res = await fetch(url, {
-      headers: HEADERS,
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) throw new Error(`comicat HTTP ${res.status}`);
-    return parseComicatHtml(await res.text());
-  });
+  return withCache(
+    cache,
+    `comicat:${keyword}`,
+    async () => {
+      const url = `${COMICAT}/search.php?keyword=${encodeURIComponent(keyword)}`;
+      const res = await fetch(url, {
+        headers: HEADERS,
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`comicat HTTP ${res.status}`);
+      return parseComicatHtml(await res.text());
+    },
+    { useEdge: true },
+  );
 }
 
 export async function fetchComicatDownloads(keywords: string[]): Promise<DownloadItem[]> {

@@ -161,47 +161,52 @@ export async function fetchBgmBlogDetail(id: string | number): Promise<BgmBlogDe
   const numId = String(id).replace(/\D/g, "");
   const link = `${BGM_WEB}/blog/${numId}`;
 
-  return withCache(detailCache, `bgm:blog:detail:v3:${numId}`, async () => {
-    const fallback: BgmBlogDetail = { id: numId, title: "日志", link, contentHtml: "" };
+  return withCache(
+    detailCache,
+    `bgm:blog:detail:v3:${numId}`,
+    async () => {
+      const fallback: BgmBlogDetail = { id: numId, title: "日志", link, contentHtml: "" };
 
-    try {
-      const res = await fetch(link, {
-        headers: HEADERS,
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok) return fallback;
+      try {
+        const res = await fetch(link, {
+          headers: HEADERS,
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+        if (!res.ok) return fallback;
 
-      const html = await res.text();
+        const html = await res.text();
 
-      const titleM = html.match(/<div class="header">[\s\S]*?<h1 class="title">([\s\S]*?)<\/h1>/);
-      const title =
-        (titleM && stripTags(titleM[1])) ||
-        stripTags(html.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "") ||
-        "日志";
+        const titleM = html.match(/<div class="header">[\s\S]*?<h1 class="title">([\s\S]*?)<\/h1>/);
+        const title =
+          (titleM && stripTags(titleM[1])) ||
+          stripTags(html.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "") ||
+          "日志";
 
-      const card = html.match(/<div class="author user-card">([\s\S]*?)<div class="header">/);
-      const cardHtml = card?.[1] ?? "";
-      const avatarM = cardHtml.match(/<img[^>]+src="([^"]+)"/);
-      const authorM = cardHtml.match(
-        /<div class="title">\s*<p>\s*<a href="(\/user\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/,
-      );
-      const timeM = html.match(
-        /<div class="time">\s*([\d]{4}-[\d]{1,2}-[\d]{1,2}\s+[\d]{1,2}:[\d]{2})/,
-      );
+        const card = html.match(/<div class="author user-card">([\s\S]*?)<div class="header">/);
+        const cardHtml = card?.[1] ?? "";
+        const avatarM = cardHtml.match(/<img[^>]+src="([^"]+)"/);
+        const authorM = cardHtml.match(
+          /<div class="title">\s*<p>\s*<a href="(\/user\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/,
+        );
+        const timeM = html.match(
+          /<div class="time">\s*([\d]{4}-[\d]{1,2}-[\d]{1,2}\s+[\d]{1,2}:[\d]{2})/,
+        );
 
-      return {
-        id: numId,
-        title,
-        link,
-        contentHtml: extractContent(html),
-        author: authorM ? stripTags(authorM[2]) : undefined,
-        authorUrl: authorM ? absolutize(authorM[1]) : undefined,
-        avatar: avatarM ? absolutize(avatarM[1]) : undefined,
-        publishedAt: timeM ? bgmTimeToIso(timeM[1]) : undefined,
-        relatedSubjects: extractRelatedSubjects(html),
-      };
-    } catch {
-      return fallback;
-    }
-  });
+        return {
+          id: numId,
+          title,
+          link,
+          contentHtml: extractContent(html),
+          author: authorM ? stripTags(authorM[2]) : undefined,
+          authorUrl: authorM ? absolutize(authorM[1]) : undefined,
+          avatar: avatarM ? absolutize(avatarM[1]) : undefined,
+          publishedAt: timeM ? bgmTimeToIso(timeM[1]) : undefined,
+          relatedSubjects: extractRelatedSubjects(html),
+        };
+      } catch {
+        return fallback;
+      }
+    },
+    { useEdge: true },
+  );
 }

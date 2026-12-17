@@ -176,7 +176,8 @@ async function loadRerankedSearchPool(
 
       let fallbackTotal = 0;
       if (dedup.size < minItems) {
-        const fallbackPages = ranked.total === 0 ? Math.min(2, maxPages) : 1;
+        const fallbackPages =
+          ranked.total === 0 && minItems > BGM_SEARCH_PAGE_SIZE ? Math.min(2, maxPages) : 1;
         const fallback = await fetchCandidatePages(
           {
             keyword,

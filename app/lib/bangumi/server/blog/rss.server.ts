@@ -64,10 +64,15 @@ export function blogSectionRssUrl(section: BlogSection): string {
 /** 板块最新日志 RSS（短窗口；列表无限滚动请用 HTML） */
 export async function fetchBlogSectionRss(section: BlogSection, limit = 8): Promise<BgmBlogItem[]> {
   try {
-    const all = await withCache(blogCache, `bgm:blog:rss:${section}`, async () => {
-      const xml = await fetchRssXml(blogSectionRssUrl(section), section);
-      return toBlogItems(xml, 40, section);
-    });
+    const all = await withCache(
+      blogCache,
+      `bgm:blog:rss:${section}`,
+      async () => {
+        const xml = await fetchRssXml(blogSectionRssUrl(section), section);
+        return toBlogItems(xml, 40, section);
+      },
+      { useEdge: true },
+    );
     return all.slice(0, limit);
   } catch {
     return [];
@@ -82,10 +87,15 @@ export async function fetchBgmAnimeBlog(limit = 8): Promise<BgmBlogItem[]> {
 /** 单条目下的用户日志（无帖子时 RSS 可能为空） */
 export async function fetchBgmSubjectBlog(subjectId: string, limit = 6): Promise<BgmBlogItem[]> {
   try {
-    return await withCache(blogCache, `bgm:blog:subject:${subjectId}`, async () => {
-      const xml = await fetchRssXml(BGM_WEB_ROUTES_BLOG.subjectBlogRss(subjectId), "subject");
-      return toBlogItems(xml, limit, subjectId);
-    });
+    return await withCache(
+      blogCache,
+      `bgm:blog:subject:${subjectId}`,
+      async () => {
+        const xml = await fetchRssXml(BGM_WEB_ROUTES_BLOG.subjectBlogRss(subjectId), "subject");
+        return toBlogItems(xml, limit, subjectId);
+      },
+      { useEdge: true },
+    );
   } catch {
     return [];
   }

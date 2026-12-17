@@ -11,9 +11,15 @@ import {
 import { listCacheKey, parseListQuery } from "../app/lib/bangumi/params";
 import {
   getBangumiWeekdayId,
+  getShanghaiParts,
   msUntilNextShanghaiMidnight,
   shanghaiDateKey,
 } from "../app/lib/bangumi/calendar-utils";
+import {
+  handleWithEdgeCache,
+  isBlockedScannerPath,
+  resolveEdgeCachePlan,
+} from "../app/lib/cache/worker-edge-cache";
 
 function deferred() {
   let resolve!: () => void;
@@ -27,9 +33,17 @@ function deferred() {
 const entries = new Map<string, Response>();
 let beforePut: (() => Promise<void>) | undefined;
 const originalCaches = Object.getOwnPropertyDescriptor(globalThis, "caches");
+const defaultCacheEntries = new Map<string, Response>();
+const mockDefaultCache = {
+  match: async (request: Request) => defaultCacheEntries.get(request.url)?.clone(),
+  put: async (request: Request, response: Response) => {
+    defaultCacheEntries.set(request.url, response.clone());
+  },
+};
 Object.defineProperty(globalThis, "caches", {
   configurable: true,
   value: {
+    default: mockDefaultCache,
     open: async () => ({
       match: async (request: Request) => entries.get(request.url)?.clone(),
       put: async (request: Request, response: Response) => {
@@ -239,8 +253,86 @@ try {
     /s-maxage=900/,
   );
 
+  // 验证 Asia/Shanghai 整数偏移与已知日期完全对齐（2026-12-17T16:30:00Z = 北京时间 2026-12-18 00:30:00 周五）
+  const shParts = getShanghaiParts(new Date("2026-12-17T16:30:00.000Z"));
+  assert.deepEqual(shParts, {
+    year: 2026,
+    month: 12,
+    day: 18,
+    weekdayId: 5,
+    hour: 0,
+    minute: 30,
+    second: 0,
+  });
+
+  // 验证入口边缘缓存：扫描路径拦截、HTML 按主题分桶且对外保持 private、公开 API 命中、bilibili 绕过
+  assert.equal(isBlockedScannerPath("/.env"), true);
+  assert.equal(isBlockedScannerPath("/.git/HEAD"), true);
+  assert.equal(isBlockedScannerPath("/wp-login.php"), true);
+  assert.equal(isBlockedScannerPath("/anime/328609"), false);
+  assert.equal(
+    resolveEdgeCachePlan(new Request("https://lowbculture.com/api/anime/bilibili/123")),
+    null,
+  );
+  assert.equal(
+    resolveEdgeCachePlan(new Request("https://lowbculture.com/api/img?url=https://lain.bgm.tv/a")),
+    null,
+  );
+  const darkPlan = resolveEdgeCachePlan(
+    new Request("https://lowbculture.com/", { headers: { Cookie: "celadon-theme=dark" } }),
+  );
+  const lightPlan = resolveEdgeCachePlan(
+    new Request("https://lowbculture.com/", { headers: { Cookie: "celadon-theme=light" } }),
+  );
+  assert.ok(darkPlan && lightPlan && darkPlan.cacheKeyUrl !== lightPlan.cacheKeyUrl);
+
+  const pendingWaits: Promise<unknown>[] = [];
+  let ssrCalls = 0;
+  const htmlReq = () =>
+    new Request("https://lowbculture.com/", { headers: { Cookie: "celadon-theme=dark" } });
+  const missHtml = await handleWithEdgeCache(
+    htmlReq(),
+    (p) => pendingWaits.push(p),
+    async () => {
+      ssrCalls++;
+      return new Response("<html>dark</html>", {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "private, no-cache",
+        },
+      });
+    },
+  );
+  assert.equal(missHtml.headers.get("X-Edge-Cache"), "MISS");
+  assert.equal(missHtml.headers.get("Cache-Control"), "private, no-cache");
+  assert.equal(await missHtml.text(), "<html>dark</html>");
+  await Promise.all(pendingWaits);
+
+  const hitHtml = await handleWithEdgeCache(
+    htmlReq(),
+    (p) => pendingWaits.push(p),
+    async () => {
+      ssrCalls++;
+      throw new Error("should hit edge html cache");
+    },
+  );
+  assert.equal(hitHtml.headers.get("X-Edge-Cache"), "HIT");
+  assert.equal(hitHtml.headers.get("Cache-Control"), "private, no-cache");
+  assert.equal(await hitHtml.text(), "<html>dark</html>");
+  assert.equal(ssrCalls, 1);
+
+  const blockedRes = await handleWithEdgeCache(
+    new Request("https://lowbculture.com/.git/HEAD"),
+    () => {},
+    async () => {
+      throw new Error("scanner path must not reach React Router");
+    },
+  );
+  assert.equal(blockedRes.status, 404);
+
   console.log(
-    "缓存检查通过：LRU/TTL、并发合并、失败重试、取消隔离、边缘写入等待、跨 isolate L2 命中、缓存键与 API 诊断头。",
+    "缓存检查通过：LRU/TTL、并发合并、失败重试、取消隔离、边缘写入等待、跨 isolate L2 命中、缓存键、API 诊断头与入口边缘缓存。",
   );
 } finally {
   if (originalCaches) Object.defineProperty(globalThis, "caches", originalCaches);
