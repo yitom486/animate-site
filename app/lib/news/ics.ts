@@ -19,11 +19,21 @@ function addOneDayYmd(year: number, month: number, day: number): string {
   return `${y}${m}${d}`;
 }
 
+const MUNICIPALITIES = new Set(["北京", "上海", "天津", "重庆", "香港", "澳门", "台湾"]);
+
 export function extractEventCity(location?: string): string | null {
   if (!location) return null;
-  const first = location.split(/[·•/\s,，-]+/).find((seg) => seg.trim().length > 0);
-  if (!first) return null;
-  return first.replace(/(?:市|省|自治区|特别行政区)$/, "").trim() || null;
+  const parts = location
+    .split(/[·•/\s,，-]+/)
+    .map((seg) => seg.replace(/(?:市|省|自治区|特别行政区)$/, "").trim())
+    .filter((seg) => seg.length >= 2);
+  if (parts.length === 0) return null;
+  const first = parts[0]!;
+  // "吉林·长春" / "广东·广州" 优先取具体城市名；直辖市如 "上海·浦东" 取第一段
+  if (parts.length >= 2 && !MUNICIPALITIES.has(first)) {
+    return parts[1]!;
+  }
+  return first;
 }
 
 export function parseEventDateRange(eventDates?: string): {
