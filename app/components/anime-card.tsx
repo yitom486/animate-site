@@ -21,6 +21,9 @@ type AnimeCardProps = {
   onSelect?: (item: AnimeCardData) => void;
 };
 
+const CARD_BASE_CLASS =
+  "group flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card shadow-xs transition-all duration-300 ease-out [content-visibility:auto] [contain-intrinsic-size:auto_280px] hover:-translate-y-1.5 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10";
+
 export function AnimeCard({
   item,
   to,
@@ -47,11 +50,14 @@ export function AnimeCard({
       viewTransition
       onClick={onSelect ? handleClick : undefined}
       title={subtitle ? `${title} · ${subtitle}` : title}
-      className={cn(
-        "group flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card shadow-xs transition-all duration-300 ease-out [content-visibility:auto] [contain-intrinsic-size:auto_280px]",
-        "hover:-translate-y-1.5 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10",
-        active && "border-primary/50 bg-card shadow-md shadow-primary/10 ring-2 ring-primary/40",
-      )}
+      className={
+        active
+          ? cn(
+              CARD_BASE_CLASS,
+              "border-primary/50 bg-card shadow-md shadow-primary/10 ring-2 ring-primary/40",
+            )
+          : CARD_BASE_CLASS
+      }
     >
       <div className="relative aspect-[2/3] overflow-hidden bg-muted">
         <AnimeCover
@@ -96,7 +102,7 @@ export function AnimeCard({
         </div>
         {ratingTotal ? (
           <p className="truncate font-mono text-[10px] text-muted-foreground">
-            {ratingTotal.toLocaleString()} 人评分
+            {String(ratingTotal).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} 人评分
           </p>
         ) : null}
       </div>

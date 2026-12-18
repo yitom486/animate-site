@@ -256,3 +256,17 @@ export function getViewLabel(query: ListQuery): string {
 }
 
 export const LIST_REVALIDATE_KEYS = LIST_PARAM_KEYS;
+
+const ANIME_DETAIL_PATH_RE = /^\/anime\/\d+\/?$/;
+
+export function hasListFilterParams(searchParams: URLSearchParams): boolean {
+  return LIST_PARAM_KEYS.some((key) => searchParams.has(key));
+}
+
+export function isDirectDetailDeferred(pathname: string, searchParams: URLSearchParams): boolean {
+  return (
+    ANIME_DETAIL_PATH_RE.test(pathname) &&
+    !hasListFilterParams(searchParams) &&
+    searchParams.get("split") !== "1"
+  );
+}

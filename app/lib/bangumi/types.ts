@@ -124,6 +124,8 @@ export type CalendarDayGroup = {
 };
 
 export type AnimeListResult = {
+  /** 直链全屏打开详情时延后背景列表加载与 SSR，关闭详情后再按需加载 */
+  deferred?: boolean;
   items: AnimeCardData[];
   /** 每日放送：按星期分组（view=calendar 时有值） */
   schedule?: CalendarDayGroup[];

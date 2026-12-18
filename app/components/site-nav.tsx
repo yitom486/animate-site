@@ -205,8 +205,8 @@ export function SiteNav({
                       >
                         {menu.label}
                       </NavigationMenuTrigger>
-                      <NavigationMenuContent>
-                        {menuOpened ? (
+                      {menuOpened ? (
+                        <NavigationMenuContent>
                           <ul className="grid max-h-[min(70vh,480px)] w-72 gap-1 overflow-y-auto p-2">
                             {menu.links.map(({ to, title, desc, icon: Icon }) => (
                               <li key={to}>
@@ -233,8 +233,8 @@ export function SiteNav({
                               </li>
                             ))}
                           </ul>
-                        ) : null}
-                      </NavigationMenuContent>
+                        </NavigationMenuContent>
+                      ) : null}
                     </NavigationMenuItem>
                   );
                 })}

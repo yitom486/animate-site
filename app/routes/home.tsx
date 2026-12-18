@@ -46,7 +46,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     const { schedule, total } = await fetchCalendarSchedule(upstream);
     const todayId = getBangumiWeekdayId(new Date());
     const todayGroup = schedule.find((d) => d.weekday.id === todayId);
-    const todayItems = todayGroup?.items.slice(0, 12) ?? [];
+    const todayAll = todayGroup?.items ?? [];
+    const todayItems = todayAll.slice(0, 6);
 
     // 从全周提取当季高分瞩目新作（去重并按评分降序取前 6 部）
     const allItems = schedule.flatMap((d) => d.items);
@@ -63,6 +64,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 
     return {
       todayItems,
+      todayCount: todayAll.length,
       hotItems,
       todayCn: todayGroup?.weekday.cn.replace("星期", "周") ?? "今日",
       totalSchedule: total,
@@ -71,6 +73,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     console.error("[home-loader]", err);
     return {
       todayItems: [],
+      todayCount: 0,
       hotItems: [],
       todayCn: "今日",
       totalSchedule: 0,
@@ -110,7 +113,7 @@ const CATEGORIES = [
 ];
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { todayItems, hotItems, todayCn, totalSchedule } = loaderData;
+  const { todayItems, todayCount, hotItems, todayCn, totalSchedule } = loaderData;
   const [drawerId, setDrawerId] = useState<number | null>(null);
   const emptyListParams = new URLSearchParams();
 
@@ -203,7 +206,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                   <span className="font-serif text-sm font-bold text-foreground">新番放送周历</span>
                   <span className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-bold text-primary">
                     <span className="size-1.5 rounded-full bg-primary animate-pulse" />
-                    今日 {todayItems.length} 部
+                    今日 {todayCount} 部
                   </span>
                 </div>
                 <p className="truncate text-[11px] text-muted-foreground">
@@ -226,7 +229,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                 </div>
                 <span className="flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 font-mono text-[10px] font-bold text-primary">
                   <span className="size-1.5 rounded-full bg-primary animate-pulse" />
-                  今日 {todayItems.length} 部放送
+                  今日 {todayCount} 部放送
                 </span>
               </div>
               <h2 className="mt-4 font-serif text-2xl font-bold tracking-tight text-foreground">
@@ -285,7 +288,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  今天共有 {todayItems.length} 部新番更新，点击海报直达详情与播放源
+                  今天共有 {todayCount} 部新番更新，点击海报直达详情与播放源
                 </p>
               </div>
               <Link

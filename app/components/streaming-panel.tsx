@@ -51,6 +51,20 @@ export function StreamingPanel({ id, date, title }: StreamingPanelProps) {
 
   const currentSelectedSite = streamingSites.find((s) => s.site === activeTab);
 
+  if (loading) {
+    return (
+      <section className="rounded-lg border border-border bg-card p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-primary/25 pb-2.5">
+          <div className="flex items-center gap-2">
+            <Tv className="size-4 text-primary" />
+            <h3 className="font-serif text-sm font-bold text-foreground">播放与正版平台</h3>
+          </div>
+        </div>
+        <Skeleton className="h-24 w-full" aria-label="正在加载播放平台" />
+      </section>
+    );
+  }
+
   return (
     <section className="rounded-lg border border-border bg-card p-3.5">
       <Tabs

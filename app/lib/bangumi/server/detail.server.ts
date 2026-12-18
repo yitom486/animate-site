@@ -81,6 +81,57 @@ function pickStaffLinks(persons: Person[]) {
   return links;
 }
 
+function trimSubjectDetail(raw: SubjectDetail): SubjectDetail {
+  const aliases = raw.infobox?.filter((item) => item.key === "别名");
+  return {
+    id: raw.id,
+    type: raw.type,
+    name: raw.name,
+    name_cn: raw.name_cn,
+    ...(raw.date ? { date: raw.date } : {}),
+    ...(raw.eps != null ? { eps: raw.eps } : {}),
+    ...(raw.total_episodes != null ? { total_episodes: raw.total_episodes } : {}),
+    ...(raw.platform ? { platform: raw.platform } : {}),
+    ...(raw.summary ? { summary: raw.summary } : {}),
+    ...(raw.images
+      ? {
+          images: {
+            large: raw.images.large,
+            ...(raw.images.common ? { common: raw.images.common } : {}),
+            ...(raw.images.medium ? { medium: raw.images.medium } : {}),
+            ...(raw.images.grid ? { grid: raw.images.grid } : {}),
+          },
+        }
+      : {}),
+    ...(raw.rating
+      ? {
+          rating: {
+            score: raw.rating.score,
+            total: raw.rating.total,
+            rank: raw.rating.rank,
+          },
+        }
+      : {}),
+    ...(raw.tags?.length
+      ? {
+          tags: raw.tags.slice(0, 12).map((t) => ({ name: t.name, count: t.count })),
+        }
+      : {}),
+    ...(aliases?.length ? { infobox: aliases } : {}),
+  };
+}
+
+function trimEpisodes(episodes: Episode[]): Episode[] {
+  return episodes.map((e) => ({
+    id: e.id,
+    type: e.type,
+    name: e.name,
+    name_cn: e.name_cn,
+    sort: e.sort,
+    ...(e.airdate ? { airdate: e.airdate } : {}),
+  }));
+}
+
 /** 复合查询详情接口（包含基本信息、人员、章节），带 LRU + single-flight */
 export async function fetchCachedDetail(
   id: string,
@@ -88,7 +139,7 @@ export async function fetchCachedDetail(
 ): Promise<DetailPayload> {
   return withCache(
     serverDetailCache,
-    `detail:v3:${id}`,
+    `detail:v4:${id}`,
     async () => {
       const opts = detailOpts(options);
       const [subject, persons] = await Promise.all([
@@ -101,10 +152,10 @@ export async function fetchCachedDetail(
         : [];
 
       return {
-        subject,
+        subject: trimSubjectDetail(subject),
         staff: pickStaffByType(persons, subject.type),
         staffLinks: pickStaffLinks(persons),
-        episodes,
+        episodes: trimEpisodes(episodes),
       };
     },
     { signal: options?.signal, useEdge: true, onStatus: options?.onCacheStatus },

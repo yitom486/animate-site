@@ -1,7 +1,9 @@
-import { isbot } from "isbot";
 import { renderToReadableStream } from "react-dom/server";
 import type { AppLoadContext, EntryContext } from "react-router";
 import { ServerRouter } from "react-router";
+
+const BOT_UA_RE =
+  /bot|crawler|spider|slurp|bingpreview|facebookexternalhit|whatsapp|telegram|duckduckbot|baiduspider|yandex|sogou/i;
 
 export default async function handleRequest(
   request: Request,
@@ -21,7 +23,7 @@ export default async function handleRequest(
     },
   );
 
-  if (isbot(request.headers.get("user-agent") || "")) {
+  if (BOT_UA_RE.test(request.headers.get("user-agent") || "")) {
     await body.allReady;
   }
 

@@ -191,6 +191,41 @@ export function DownloadsPanel({ id, date, searchKeyword }: DownloadsPanelProps)
     { key: "dmhy", label: "動漫花園" },
   ];
 
+  if (state === "loading") {
+    return (
+      <section className="rounded-lg border border-border bg-card p-3.5 space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-bold text-foreground">下载资源</h3>
+            {mikanHref ? (
+              <a
+                href={mikanHref}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded bg-warning/10 px-1.5 py-0.5 font-mono text-[11px] font-bold text-rating hover:bg-warning/10 hover:underline"
+              >
+                <Download className="size-3" />
+                蜜柑专属页 ↗
+              </a>
+            ) : null}
+          </div>
+          <a
+            href={comicatSearch}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs font-bold text-primary hover:underline"
+          >
+            在漫猫搜索 →
+          </a>
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          数据来自漫猫 + 動漫花園，按番名关键词搜索并去重，分为合集与单集。
+        </p>
+        <p className="px-3 py-4 text-center text-xs text-muted-foreground">搜索下载资源中…</p>
+      </section>
+    );
+  }
+
   return (
     <section className="rounded-lg border border-border bg-card p-3.5">
       <Tabs
@@ -244,11 +279,7 @@ export function DownloadsPanel({ id, date, searchKeyword }: DownloadsPanelProps)
           <TabsContent key={filter.key} value={filter.key} className="mt-3">
             {source === filter.key ? (
               <>
-                {state === "loading" ? (
-                  <p className="px-3 py-4 text-center text-xs text-muted-foreground">
-                    搜索下载资源中…
-                  </p>
-                ) : state === "error" ? (
+                {state === "error" ? (
                   <p className="rounded-lg border border-dashed border-primary/25 bg-accent px-3 py-4 text-center text-xs text-muted-foreground">
                     下载资源加载失败，可点上方「在漫猫搜索」手动查找。
                   </p>

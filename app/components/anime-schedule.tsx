@@ -201,6 +201,10 @@ function CurrentTimeBar({
   );
 }
 
+function formatCompactInt(n: number): string {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
 function CollectionStat({
   icon: Icon,
   label,
@@ -211,13 +215,14 @@ function CollectionStat({
   value?: number;
 }) {
   if (!value) return null;
+  const formatted = formatCompactInt(value);
   return (
     <span
       className="flex items-center gap-1 font-mono text-[10px] font-semibold text-muted-foreground"
-      title={`${label} ${value.toLocaleString()}`}
+      title={`${label} ${formatted}`}
     >
       <Icon className="size-3 text-primary" />
-      {value.toLocaleString()}
+      {formatted}
     </span>
   );
 }
@@ -390,7 +395,7 @@ function ScheduleCard({
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-mono text-[10px] font-semibold text-muted-foreground">
               {ratingTotal
-                ? `${ratingTotal.toLocaleString()} 人评分`
+                ? `${formatCompactInt(ratingTotal)} 人评分`
                 : item.platform || "Bangumi Calendar"}
             </span>
             <CollectionStat icon={Heart} label="想看" value={collection?.wish} />
@@ -631,15 +636,17 @@ export function AnimeSchedule({ schedule, activeId, listParams }: AnimeScheduleP
         </div>
       )}
 
-      <AnimeCalendarPicker
-        open={pickerOpen}
-        selectedDate={selectedDate}
-        onSelect={(date) => {
-          setCalendarParams({ date, mode: "day" });
-          setPickerOpen(false);
-        }}
-        onClose={() => setPickerOpen(false)}
-      />
+      {pickerOpen ? (
+        <AnimeCalendarPicker
+          open={pickerOpen}
+          selectedDate={selectedDate}
+          onSelect={(date) => {
+            setCalendarParams({ date, mode: "day" });
+            setPickerOpen(false);
+          }}
+          onClose={() => setPickerOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -22,17 +22,38 @@ import { cn } from "~/lib/utils";
 import {
   buildDetailUrl,
   buildListUrl,
+  isDirectDetailDeferred,
   LIST_REVALIDATE_KEYS,
   listParamsFromSearch,
   mergeListParams,
 } from "~/lib/bangumi/params";
+import { LIST_PAGE_SIZE } from "~/lib/bangumi/constants";
 import { readAnimeListCache, rememberAnimeList } from "~/lib/bangumi/list-client-cache";
 import { loadCachedAnimeListFromRequest } from "~/lib/bangumi/server/list-load.server";
 import { SUBJECT_TYPE, SUBJECT_TYPE_ALL, type AnimeListResult } from "~/lib/bangumi/types";
 import { COVER_PRIORITY_COUNT, getSubjectRank } from "~/lib/anime-meta";
 import { isAbortLike, throwRouteUpstreamError, upstreamFromRequest } from "~/lib/upstream";
 
-export async function loader({ request }: Route.LoaderArgs) {
+const DEFERRED_ANIME_LIST_RESULT: AnimeListResult = {
+  deferred: true,
+  items: [],
+  type: SUBJECT_TYPE.anime,
+  sort: "rank",
+  view: "calendar",
+  page: 1,
+  pageSize: LIST_PAGE_SIZE,
+  total: 0,
+  baseParams: { type: SUBJECT_TYPE.anime, view: "calendar" },
+  typeLabel: "动画",
+  viewLabel: "每日放送",
+};
+
+export async function loader({ request, params }: Route.LoaderArgs) {
+  const url = new URL(request.url);
+  if (params.id && isDirectDetailDeferred(url.pathname, url.searchParams)) {
+    return DEFERRED_ANIME_LIST_RESULT;
+  }
+
   try {
     return await loadCachedAnimeListFromRequest(request, upstreamFromRequest(request));
   } catch (error) {
@@ -42,9 +63,13 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 export async function clientLoader({
   request,
+  params,
   serverLoader,
 }: Route.ClientLoaderArgs): Promise<AnimeListResult> {
   const url = new URL(request.url);
+  if (params.id && isDirectDetailDeferred(url.pathname, url.searchParams)) {
+    return DEFERRED_ANIME_LIST_RESULT;
+  }
 
   const cached = readAnimeListCache(url.searchParams);
   if (cached) return cached;
@@ -60,6 +85,9 @@ export async function clientLoader({
 }
 
 export function shouldRevalidate({ currentUrl, nextUrl }: { currentUrl: URL; nextUrl: URL }) {
+  const wasDeferred = isDirectDetailDeferred(currentUrl.pathname, currentUrl.searchParams);
+  const nextDeferred = isDirectDetailDeferred(nextUrl.pathname, nextUrl.searchParams);
+  if (wasDeferred && !nextDeferred) return true;
   return LIST_REVALIDATE_KEYS.some(
     (k) => currentUrl.searchParams.get(k) !== nextUrl.searchParams.get(k),
   );
@@ -89,22 +117,6 @@ function useViewportLayout() {
   return { isMobile, layoutReady };
 }
 
-function hasListFilterParams(searchParams: URLSearchParams): boolean {
-  return (
-    searchParams.has("type") ||
-    searchParams.has("sort") ||
-    searchParams.has("view") ||
-    searchParams.has("page") ||
-    searchParams.has("cat") ||
-    searchParams.has("tag") ||
-    searchParams.has("q") ||
-    searchParams.has("year") ||
-    searchParams.has("month") ||
-    searchParams.has("series") ||
-    searchParams.has("platform")
-  );
-}
-
 export function HydrateFallback() {
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
@@ -118,6 +130,7 @@ export function HydrateFallback() {
 
 export default function AnimeLayout({ loaderData }: Route.ComponentProps) {
   const {
+    deferred,
     items,
     schedule,
     groups,
@@ -141,7 +154,8 @@ export default function AnimeLayout({ loaderData }: Route.ComponentProps) {
   // 2. 列表浏览（带有列表筛选参数如 ?type=2&sort=rank）：默认右侧覆盖抽屉；若用户展开则记录 full=1
   // 列表网格始终保持全宽，详情以遮罩 + 覆盖层呈现，不再挤压分栏。
   // 状态由 URL 驱动，SSR 与客户端首帧一致。
-  const isDirectDetail = routeHasDetail && !hasListFilterParams(searchParams);
+  const isDirectDetail =
+    routeHasDetail && isDirectDetailDeferred(`/anime/${params.id}`, searchParams);
   const isFullParam = searchParams.get("full") === "1";
   const isSplitParam = searchParams.get("split") === "1";
   const expanded = routeHasDetail && (isDirectDetail ? !isSplitParam : isFullParam);
@@ -245,98 +259,104 @@ export default function AnimeLayout({ loaderData }: Route.ComponentProps) {
         hideMobileBottomNav={routeHasDetail}
       />
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden p-0 sm:p-3">
-        <section
-          className={cn(
-            "flex min-w-0 flex-col overflow-hidden bg-background sm:rounded-xl sm:border sm:border-border/70 sm:bg-card transition-opacity duration-300",
-            routeHasDetail && "hidden lg:flex",
-          )}
-        >
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3.5 py-2.5 sm:gap-3 sm:px-5 sm:py-4">
-            <div>
-              <div className="flex items-baseline gap-2">
-                <h2 className="font-serif text-lg font-bold text-foreground sm:text-xl">
-                  {typeLabel}
-                </h2>
-                <span className="text-xs text-muted-foreground sm:text-sm">· {viewLabel}</span>
-              </div>
-            </div>
-            {isListLoading ? (
-              <span className="rounded-full border border-primary/25 bg-card px-3 py-1 font-mono text-xs text-primary">
-                加载中…
-              </span>
-            ) : null}
-            {!schedule?.length ? (
-              <AnimeRankFilter type={type} sort={sort} view={view} year={baseParams.year} />
-            ) : null}
-          </div>
-
-          {view === "search" && baseParams.q ? (
-            <SearchFilterBar query={baseParams.q} type={type} sort={sort} />
-          ) : null}
-
-          <div
-            ref={listScrollRef}
+      {deferred && routeHasDetail ? null : deferred ? (
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden p-1.5 sm:p-3">
+          <AnimeListSkeleton />
+        </div>
+      ) : (
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden p-0 sm:p-3">
+          <section
             className={cn(
-              "min-h-0 flex-1 overflow-y-auto pb-[calc(4.5rem+env(safe-area-inset-bottom))] transition-opacity duration-200 lg:pb-0",
-              isListLoading && "pointer-events-none opacity-50",
+              "flex min-w-0 flex-col overflow-hidden bg-background sm:rounded-xl sm:border sm:border-border/70 sm:bg-card transition-opacity duration-300",
+              routeHasDetail && "hidden lg:flex",
             )}
           >
-            {groups?.length ||
-            (view === "search" && type === SUBJECT_TYPE_ALL && failedGroupCount) ? (
-              <SearchResultGroups
-                groups={groups ?? []}
-                query={baseParams.q ?? ""}
-                sort={sort}
-                failedGroupCount={failedGroupCount}
-                listParams={listParams}
-                activeId={params.id}
-              />
-            ) : schedule && schedule.length > 0 ? (
-              <AnimeSchedule schedule={schedule} activeId={params.id} listParams={listParams} />
-            ) : items.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-muted-foreground">暂无结果</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-3 p-3 sm:gap-4 sm:p-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
-                {items.map((it, idx) => (
-                  <AnimeCard
-                    key={it.id}
-                    item={it}
-                    to={buildDetailUrl(it.id, listParams)}
-                    active={params.id === String(it.id)}
-                    priority={idx < COVER_PRIORITY_COUNT}
-                    rank={getSubjectRank(it)}
-                  />
-                ))}
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3.5 py-2.5 sm:gap-3 sm:px-5 sm:py-4">
+              <div>
+                <div className="flex items-baseline gap-2">
+                  <h2 className="font-serif text-lg font-bold text-foreground sm:text-xl">
+                    {typeLabel}
+                  </h2>
+                  <span className="text-xs text-muted-foreground sm:text-sm">· {viewLabel}</span>
+                </div>
               </div>
-            )}
+              {isListLoading ? (
+                <span className="rounded-full border border-primary/25 bg-card px-3 py-1 font-mono text-xs text-primary">
+                  加载中…
+                </span>
+              ) : null}
+              {!schedule?.length ? (
+                <AnimeRankFilter type={type} sort={sort} view={view} year={baseParams.year} />
+              ) : null}
+            </div>
 
-            {!schedule?.length &&
-            !groups?.length &&
-            !(view === "search" && type === SUBJECT_TYPE_ALL) ? (
-              <AnimePagination
-                page={page}
-                total={total}
-                pageSize={pageSize}
-                baseParams={baseParams}
-              />
+            {view === "search" && baseParams.q ? (
+              <SearchFilterBar query={baseParams.q} type={type} sort={sort} />
             ) : null}
 
-            {type === SUBJECT_TYPE.anime ? (
-              <div className="px-4 pb-4">
-                <Link
-                  to="/anime/blog"
-                  prefetch="intent"
-                  className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/25 bg-card px-3 py-3 text-xs font-bold text-primary transition-colors hover:border-primary/25 hover:bg-muted/50"
-                >
-                  <MessageSquareText className="size-3.5" />
-                  浏览 Bangumi 动画日志 →
-                </Link>
-              </div>
-            ) : null}
-          </div>
-        </section>
-      </div>
+            <div
+              ref={listScrollRef}
+              className={cn(
+                "min-h-0 flex-1 overflow-y-auto pb-[calc(4.5rem+env(safe-area-inset-bottom))] transition-opacity duration-200 lg:pb-0",
+                isListLoading && "pointer-events-none opacity-50",
+              )}
+            >
+              {groups?.length ||
+              (view === "search" && type === SUBJECT_TYPE_ALL && failedGroupCount) ? (
+                <SearchResultGroups
+                  groups={groups ?? []}
+                  query={baseParams.q ?? ""}
+                  sort={sort}
+                  failedGroupCount={failedGroupCount}
+                  listParams={listParams}
+                  activeId={params.id}
+                />
+              ) : schedule && schedule.length > 0 ? (
+                <AnimeSchedule schedule={schedule} activeId={params.id} listParams={listParams} />
+              ) : items.length === 0 ? (
+                <p className="px-4 py-8 text-center text-sm text-muted-foreground">暂无结果</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-3 p-3 sm:gap-4 sm:p-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
+                  {items.map((it, idx) => (
+                    <AnimeCard
+                      key={it.id}
+                      item={it}
+                      to={buildDetailUrl(it.id, listParams)}
+                      active={params.id === String(it.id)}
+                      priority={idx < COVER_PRIORITY_COUNT}
+                      rank={getSubjectRank(it)}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {!schedule?.length &&
+              !groups?.length &&
+              !(view === "search" && type === SUBJECT_TYPE_ALL) ? (
+                <AnimePagination
+                  page={page}
+                  total={total}
+                  pageSize={pageSize}
+                  baseParams={baseParams}
+                />
+              ) : null}
+
+              {type === SUBJECT_TYPE.anime ? (
+                <div className="px-4 pb-4">
+                  <Link
+                    to="/anime/blog"
+                    prefetch="intent"
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/25 bg-card px-3 py-3 text-xs font-bold text-primary transition-colors hover:border-primary/25 hover:bg-muted/50"
+                  >
+                    <MessageSquareText className="size-3.5" />
+                    浏览 Bangumi 动画日志 →
+                  </Link>
+                </div>
+              ) : null}
+            </div>
+          </section>
+        </div>
+      )}
 
       {routeHasDetail ? (
         <>

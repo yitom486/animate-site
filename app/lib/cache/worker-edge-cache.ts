@@ -110,20 +110,20 @@ function resolveHtmlTtlSeconds(
   searchParams: URLSearchParams,
 ): { ttlSeconds: number; dateSensitive: boolean } | null {
   if (pathname === "/") {
-    return { ttlSeconds: secondsUntilShanghaiMidnightCapped(180), dateSensitive: true };
+    return { ttlSeconds: secondsUntilShanghaiMidnightCapped(300), dateSensitive: true };
   }
   if (pathname === "/anime" || pathname === "/anime/") {
     const view = searchParams.get("view") ?? "";
     if (view === "calendar") {
-      return { ttlSeconds: secondsUntilShanghaiMidnightCapped(300), dateSensitive: true };
+      return { ttlSeconds: secondsUntilShanghaiMidnightCapped(600), dateSensitive: true };
     }
     if (view === "search") {
-      return { ttlSeconds: 180, dateSensitive: false };
+      return { ttlSeconds: 300, dateSensitive: false };
     }
-    return { ttlSeconds: 300, dateSensitive: false };
+    return { ttlSeconds: 600, dateSensitive: false };
   }
   if (ANIME_DETAIL_RE.test(pathname)) {
-    return { ttlSeconds: 600, dateSensitive: false };
+    return { ttlSeconds: 3600, dateSensitive: false };
   }
   if (pathname === "/news" || pathname === "/news/") {
     return { ttlSeconds: 60, dateSensitive: false };
@@ -132,7 +132,7 @@ function resolveHtmlTtlSeconds(
     return { ttlSeconds: 300, dateSensitive: false };
   }
   if (pathname === "/season" || pathname === "/season/") {
-    return { ttlSeconds: 600, dateSensitive: false };
+    return { ttlSeconds: 900, dateSensitive: false };
   }
   if (
     pathname === "/discover" ||
@@ -140,14 +140,14 @@ function resolveHtmlTtlSeconds(
     pathname === "/watchlist" ||
     pathname === "/watchlist/"
   ) {
-    return { ttlSeconds: 600, dateSensitive: false };
+    return { ttlSeconds: 900, dateSensitive: false };
   }
   if (PERSON_DETAIL_RE.test(pathname)) {
-    return { ttlSeconds: 600, dateSensitive: false };
+    return { ttlSeconds: 3600, dateSensitive: false };
   }
   const blogMatch = BLOG_SECTION_RE.exec(pathname);
   if (blogMatch) {
-    return { ttlSeconds: blogMatch[1] ? 600 : 300, dateSensitive: false };
+    return { ttlSeconds: blogMatch[1] ? 3600 : 600, dateSensitive: false };
   }
   return null;
 }

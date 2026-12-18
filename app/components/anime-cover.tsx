@@ -86,10 +86,11 @@ export function AnimeCover({
         fetchPriority={priority ? "high" : "auto"}
         onLoad={() => setLoaded(true)}
         onError={handleError}
-        className={cn(
-          "size-full object-cover transition-opacity duration-300",
-          loaded ? "opacity-100" : "opacity-0",
-        )}
+        className={
+          loaded
+            ? "size-full object-cover transition-opacity duration-300 opacity-100"
+            : "size-full object-cover transition-opacity duration-300 opacity-0"
+        }
       />
 
       {error ? (

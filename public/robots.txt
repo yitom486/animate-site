@@ -2,5 +2,26 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /__manifest
+Disallow: /*?view=search
+Disallow: /*&view=search
+Disallow: /*?split=
+Disallow: /*&split=
+Disallow: /*?full=
+Disallow: /*&full=
+
+User-agent: SemrushBot
+Disallow: /
+
+User-agent: AhrefsBot
+Disallow: /
+
+User-agent: MJ12bot
+Disallow: /
+
+User-agent: DotBot
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
 
 Sitemap: https://lowbculture.com/sitemap.xml

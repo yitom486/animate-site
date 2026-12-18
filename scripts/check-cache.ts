@@ -8,7 +8,7 @@ import {
   HTTP_CACHE,
   type CacheStatus,
 } from "../app/lib/cache";
-import { listCacheKey, parseListQuery } from "../app/lib/bangumi/params";
+import { isDirectDetailDeferred, listCacheKey, parseListQuery } from "../app/lib/bangumi/params";
 import {
   getBangumiWeekdayId,
   getShanghaiParts,
@@ -411,6 +411,18 @@ try {
     },
   );
   assert.equal(blockedRes.status, 404);
+
+  // 验证直链详情延后背景列表加载与边缘详情缓存 TTL
+  assert.equal(isDirectDetailDeferred("/anime/596771", new URLSearchParams()), true);
+  assert.equal(isDirectDetailDeferred("/anime/596771", new URLSearchParams("split=1")), false);
+  assert.equal(
+    isDirectDetailDeferred("/anime/596771", new URLSearchParams("type=2&sort=rank")),
+    false,
+  );
+  assert.equal(isDirectDetailDeferred("/anime", new URLSearchParams()), false);
+  const detailHtmlPlan = resolveEdgeCachePlan(new Request("https://lowbculture.com/anime/596771"));
+  assert.equal(detailHtmlPlan?.kind, "html");
+  assert.equal(detailHtmlPlan?.kind === "html" ? detailHtmlPlan.ttlSeconds : undefined, 3600);
 
   console.log(
     "缓存检查通过：LRU/TTL、并发合并、失败重试、取消隔离、边缘写入等待、跨 isolate L2 命中、缓存键、API 诊断头与入口边缘缓存。",
