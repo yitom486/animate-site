@@ -16,6 +16,8 @@ import {
   shanghaiDateKey,
 } from "../app/lib/bangumi/calendar-utils";
 import {
+  buildImageEdgeCacheKeyUrl,
+  clearManifestMemoryCacheForTests,
   handleWithEdgeCache,
   isBlockedScannerPath,
   resolveEdgeCachePlan,
@@ -274,10 +276,90 @@ try {
     resolveEdgeCachePlan(new Request("https://lowbculture.com/api/anime/bilibili/123")),
     null,
   );
-  assert.equal(
-    resolveEdgeCachePlan(new Request("https://lowbculture.com/api/img?url=https://lain.bgm.tv/a")),
-    null,
+  const imgPlan = resolveEdgeCachePlan(
+    new Request("https://lowbculture.com/api/img?url=https://lain.bgm.tv/a.jpg"),
   );
+  assert.equal(imgPlan?.kind, "img");
+  assert.equal(imgPlan?.cacheKeyUrl, buildImageEdgeCacheKeyUrl("https://lain.bgm.tv/a.jpg"));
+
+  const manifestPlan = resolveEdgeCachePlan(
+    new Request("https://lowbculture.com/__manifest?version=abc123&p=/anime/1"),
+  );
+  assert.equal(manifestPlan?.kind, "manifest");
+  assert.equal(manifestPlan?.immutable, true);
+
+  // 验证 /__manifest 首次回源后命中 L1/L2 缓存，不再穿透 React Router
+  const pendingWaits: Promise<unknown>[] = [];
+  clearManifestMemoryCacheForTests();
+  let manifestCalls = 0;
+  const manifestReq = () =>
+    new Request("https://lowbculture.com/__manifest?p=%2Fanime%2F1&version=abc123");
+  const manifestMiss = await handleWithEdgeCache(
+    manifestReq(),
+    (p) => pendingWaits.push(p),
+    async () => {
+      manifestCalls++;
+      return new Response('{"routes":{}}', {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      });
+    },
+  );
+  assert.equal(manifestMiss.headers.get("X-Edge-Cache"), "MISS");
+  assert.match(manifestMiss.headers.get("Cache-Control") ?? "", /s-maxage=86400/);
+  await Promise.all(pendingWaits);
+
+  const manifestMemHit = await handleWithEdgeCache(
+    manifestReq(),
+    () => {},
+    async () => {
+      manifestCalls++;
+      throw new Error("manifest should hit memory cache");
+    },
+  );
+  assert.equal(manifestMemHit.headers.get("X-Edge-Cache"), "MEM_HIT");
+  assert.equal(await manifestMemHit.text(), '{"routes":{}}');
+  assert.equal(manifestCalls, 1);
+
+  // 清空 L1 后应仍能命中 L2 Cache API
+  clearManifestMemoryCacheForTests();
+  const manifestEdgeHit = await handleWithEdgeCache(
+    manifestReq(),
+    () => {},
+    async () => {
+      manifestCalls++;
+      throw new Error("manifest should hit edge cache");
+    },
+  );
+  assert.equal(manifestEdgeHit.headers.get("X-Edge-Cache"), "HIT");
+  assert.equal(manifestCalls, 1);
+
+  // 验证 /api/img 在进入 React Router 之前直接命中 L2 且拦截非法域名
+  const forbiddenImg = await handleWithEdgeCache(
+    new Request("https://lowbculture.com/api/img?url=https://evil.example/a.jpg"),
+    () => {},
+    async () => {
+      throw new Error("forbidden img host must not reach React Router");
+    },
+  );
+  assert.equal(forbiddenImg.status, 403);
+
+  await mockDefaultCache.put(
+    new Request(buildImageEdgeCacheKeyUrl("https://lain.bgm.tv/cached.jpg"), { method: "GET" }),
+    new Response("img-bytes", {
+      status: 200,
+      headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=3600" },
+    }),
+  );
+  const imgEdgeHit = await handleWithEdgeCache(
+    new Request("https://lowbculture.com/api/img?url=https://lain.bgm.tv/cached.jpg"),
+    () => {},
+    async () => {
+      throw new Error("cached img must short-circuit before React Router");
+    },
+  );
+  assert.equal(imgEdgeHit.headers.get("X-Edge-Cache"), "HIT");
+  assert.equal(await imgEdgeHit.text(), "img-bytes");
   const darkPlan = resolveEdgeCachePlan(
     new Request("https://lowbculture.com/", { headers: { Cookie: "celadon-theme=dark" } }),
   );
@@ -286,7 +368,6 @@ try {
   );
   assert.ok(darkPlan && lightPlan && darkPlan.cacheKeyUrl !== lightPlan.cacheKeyUrl);
 
-  const pendingWaits: Promise<unknown>[] = [];
   let ssrCalls = 0;
   const htmlReq = () =>
     new Request("https://lowbculture.com/", { headers: { Cookie: "celadon-theme=dark" } });

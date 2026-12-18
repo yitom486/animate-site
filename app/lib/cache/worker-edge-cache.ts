@@ -10,7 +10,69 @@ const BLOG_SECTION_RE = /^\/(?:anime|book|music|game|real)\/blog(?:\/(\d+))?\/?$
 const ANIME_DETAIL_RE = /^\/anime\/\d+\/?$/;
 const NEWS_DETAIL_RE = /^\/news\/[a-f0-9]{64}\/?$/;
 
+const ALLOWED_IMG_HOSTS = new Set(["lain.bgm.tv", "bgm.tv", "lain.chii.in", "chii.in"]);
+
+export function isAllowedImageHost(hostname: string): boolean {
+  return (
+    ALLOWED_IMG_HOSTS.has(hostname) || hostname.endsWith(".bgm.tv") || hostname.endsWith(".chii.in")
+  );
+}
+
+export function buildImageEdgeCacheKeyUrl(targetUrl: string): string {
+  return `https://img-cache.internal/v1?url=${encodeURIComponent(targetUrl)}`;
+}
+
+// 轻量进程内 /__manifest 缓存：单条响应仅 1~3KB JSON，命中时无需进入 React Router 或查 Cache API。
+const MANIFEST_MEM_MAX_ENTRIES = 128;
+const manifestMemoryCache = new Map<
+  string,
+  { body: string; contentType: string; cacheControl: string; expiresAt: number }
+>();
+
+function readManifestMem(key: string) {
+  const entry = manifestMemoryCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    manifestMemoryCache.delete(key);
+    return null;
+  }
+  // LRU refresh
+  manifestMemoryCache.delete(key);
+  manifestMemoryCache.set(key, entry);
+  return entry;
+}
+
+function writeManifestMem(
+  key: string,
+  value: { body: string; contentType: string; cacheControl: string; ttlSeconds: number },
+) {
+  if (manifestMemoryCache.size >= MANIFEST_MEM_MAX_ENTRIES) {
+    const oldest = manifestMemoryCache.keys().next().value;
+    if (oldest) manifestMemoryCache.delete(oldest);
+  }
+  manifestMemoryCache.set(key, {
+    body: value.body,
+    contentType: value.contentType,
+    cacheControl: value.cacheControl,
+    expiresAt: Date.now() + value.ttlSeconds * 1000,
+  });
+}
+
+export function clearManifestMemoryCacheForTests(): void {
+  manifestMemoryCache.clear();
+}
+
 type EdgeCachePlan =
+  | {
+      kind: "manifest";
+      cacheKeyUrl: string;
+      ttlSeconds: number;
+      immutable: boolean;
+    }
+  | {
+      kind: "img";
+      cacheKeyUrl: string;
+    }
   | {
       kind: "api";
       cacheKeyUrl: string;
@@ -77,7 +139,7 @@ function resolveHtmlTtlSeconds(
 
 function isCacheablePublicApiPath(pathname: string): boolean {
   if (!pathname.startsWith("/api/")) return false;
-  // /api/img 自行维护缓存；/api/anime/bilibili/* 带 no-store 与限流策略，不进共享响应缓存。
+  // /api/img 走专用 img 边缘缓存键；/api/anime/bilibili/* 带 no-store 与限流策略，不进共享响应缓存。
   if (pathname === "/api/img" || pathname.startsWith("/api/anime/bilibili/")) return false;
   return true;
 }
@@ -89,6 +151,35 @@ export function resolveEdgeCachePlan(request: Request): EdgeCachePlan | null {
   const { pathname } = url;
 
   if (pathname.endsWith(".data")) return null;
+
+  // React Router v7 路由清单 /__manifest：按 version 哈希不可变，高频请求直接进 L1+L2 缓存
+  if (pathname === "/__manifest") {
+    const params = canonicalSearchParams(url.searchParams);
+    const hasVersion = Boolean(params.get("version"));
+    const qs = params.toString();
+    return {
+      kind: "manifest",
+      cacheKeyUrl: `https://edge-manifest.internal/v1/__manifest${qs ? `?${qs}` : ""}`,
+      ttlSeconds: hasVersion ? 86400 : 300,
+      immutable: hasVersion,
+    };
+  }
+
+  // /api/img 在进入 React Router 之前先查 L2 缓存，命中时完全跳过路由与 loader 开销
+  if (pathname === "/api/img") {
+    const target = url.searchParams.get("url");
+    if (!target) return null;
+    try {
+      const parsed = new URL(target);
+      if (!isAllowedImageHost(parsed.hostname)) return null;
+      return {
+        kind: "img",
+        cacheKeyUrl: buildImageEdgeCacheKeyUrl(parsed.toString()),
+      };
+    } catch {
+      return null;
+    }
+  }
 
   if (isCacheablePublicApiPath(pathname)) {
     const params = canonicalSearchParams(url.searchParams);
@@ -143,7 +234,9 @@ function getDefaultEdgeCache(): Cache | null {
 
 /**
  * Cloudflare Pages Functions 入口边缘缓存包装：
- * - 拦截明显漏洞扫描路径，避免落入 React Router SSR 消耗 CPU
+ * - 拦截明显漏洞扫描路径与非法 /api/img 域名，避免落入 React Router 消耗 CPU
+ * - `/__manifest` 使用进程内 L1 + Cache API L2 缓存，彻底消除高频路由清单穿透
+ * - `/api/img` 在进入 React Router 之前直接命中 Cache API L2
  * - 公开 `/api/*` 响应按 Cache-Control 共享边缘缓存（Cloudflare 默认不缓存无静态后缀的 JSON）
  * - HTML 页面按 `celadon-theme`（仅 system/light/dark 三态）分桶写入 Cache API，
  *   对外仍保持 `Cache-Control: private, no-cache`，既防止跨用户主题串页，又避免重复 SSR 触发 10ms CPU 超限。
@@ -164,7 +257,39 @@ export async function handleWithEdgeCache(
     });
   }
 
+  // 非法 /api/img 请求直接快速拒绝，避免启动 React Router
+  if (url.pathname === "/api/img" && (request.method === "GET" || request.method === "HEAD")) {
+    const target = url.searchParams.get("url");
+    if (!target) {
+      return new Response("Missing url param", { status: 400 });
+    }
+    try {
+      const parsed = new URL(target);
+      if (!isAllowedImageHost(parsed.hostname)) {
+        return new Response("Forbidden target host", { status: 403 });
+      }
+    } catch {
+      return new Response("Invalid target URL", { status: 400 });
+    }
+  }
+
   const plan = resolveEdgeCachePlan(request);
+
+  // /__manifest 优先命中进程内 L1 内存缓存（零 Cache API 往返、零 React Router 开销）
+  if (plan?.kind === "manifest") {
+    const memHit = readManifestMem(plan.cacheKeyUrl);
+    if (memHit) {
+      return new Response(request.method === "HEAD" ? null : memHit.body, {
+        status: 200,
+        headers: {
+          "Content-Type": memHit.contentType,
+          "Cache-Control": memHit.cacheControl,
+          "X-Edge-Cache": "MEM_HIT",
+        },
+      });
+    }
+  }
+
   const edgeCache = plan ? getDefaultEdgeCache() : null;
   if (!plan || !edgeCache) {
     return nextHandler();
@@ -180,6 +305,20 @@ export async function handleWithEdgeCache(
         headers.set("Cache-Control", "private, no-cache");
       }
       headers.set("X-Edge-Cache", "HIT");
+      if (plan.kind === "manifest") {
+        const text = await cached.clone().text();
+        writeManifestMem(plan.cacheKeyUrl, {
+          body: text,
+          contentType: headers.get("content-type") ?? "application/json; charset=utf-8",
+          cacheControl: headers.get("cache-control") ?? "public, max-age=3600, s-maxage=86400",
+          ttlSeconds: Math.min(plan.ttlSeconds, 3600),
+        });
+        return new Response(request.method === "HEAD" ? null : text, {
+          status: cached.status,
+          statusText: cached.statusText,
+          headers,
+        });
+      }
       return new Response(request.method === "HEAD" ? null : cached.body, {
         status: cached.status,
         statusText: cached.statusText,
@@ -190,13 +329,20 @@ export async function handleWithEdgeCache(
     // Cache API 读取异常时直接穿透回源，不影响主路径
   }
 
+  // /api/img 未命中 L2 时由 /api/img loader 自行回源并写入同一个 img-cache.internal 键
+  if (plan.kind === "img") {
+    return nextHandler();
+  }
+
   const upstream = await nextHandler();
   if (upstream.status !== 200 || upstream.headers.has("set-cookie")) {
     return upstream;
   }
 
   let storeTtlSeconds: number | null = null;
-  if (plan.kind === "api") {
+  if (plan.kind === "manifest") {
+    storeTtlSeconds = plan.ttlSeconds;
+  } else if (plan.kind === "api") {
     storeTtlSeconds = parsePublicEdgeTtlSeconds(upstream.headers.get("cache-control"));
   } else {
     const contentType = upstream.headers.get("content-type") ?? "";
@@ -210,7 +356,50 @@ export async function handleWithEdgeCache(
   }
 
   const responseHeaders = new Headers(upstream.headers);
+  if (plan.kind === "manifest") {
+    responseHeaders.set(
+      "Cache-Control",
+      plan.immutable
+        ? "public, max-age=3600, s-maxage=86400, immutable"
+        : `public, max-age=${Math.min(storeTtlSeconds, 300)}, s-maxage=${storeTtlSeconds}`,
+    );
+  }
   responseHeaders.set("X-Edge-Cache", "MISS");
+
+  if (plan.kind === "manifest") {
+    const bodyText = await upstream.text();
+    const contentType = responseHeaders.get("content-type") ?? "application/json; charset=utf-8";
+    const cacheControl =
+      responseHeaders.get("cache-control") ?? "public, max-age=3600, s-maxage=86400";
+    writeManifestMem(plan.cacheKeyUrl, {
+      body: bodyText,
+      contentType,
+      cacheControl,
+      ttlSeconds: Math.min(storeTtlSeconds, 3600),
+    });
+
+    const cacheHeaders = new Headers(responseHeaders);
+    cacheHeaders.set("Cache-Control", `public, max-age=${Math.floor(storeTtlSeconds)}`);
+    cacheHeaders.delete("vary");
+    cacheHeaders.delete("set-cookie");
+    cacheHeaders.delete("x-edge-cache");
+
+    const putPromise = edgeCache
+      .put(cacheKey, new Response(bodyText, { status: 200, headers: cacheHeaders }))
+      .catch(() => {});
+    try {
+      waitUntil(putPromise);
+    } catch {
+      await putPromise;
+    }
+
+    return new Response(bodyText, {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: responseHeaders,
+    });
+  }
+
   const clientResponse = new Response(upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,
