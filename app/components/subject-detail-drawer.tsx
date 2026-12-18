@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { subjectDetailQuery } from "~/lib/subject-queries";
@@ -53,6 +53,42 @@ export function SubjectDetailDrawer({ id, onClose }: SubjectDetailDrawerProps) {
 
   const activeId = id ?? cachedId;
   const isOpen = id != null;
+
+  // 同步浏览器历史栈：移动端右滑返回或点击物理返回键时优先关闭抽屉，避免直接退出站点
+  const historyPushedRef = useRef(false);
+  const closedByPopStateRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!isOpen || typeof window === "undefined") return;
+
+    closedByPopStateRef.current = false;
+    const currentState =
+      window.history.state && typeof window.history.state === "object"
+        ? (window.history.state as Record<string, unknown>)
+        : {};
+    if (!historyPushedRef.current) {
+      window.history.pushState({ ...currentState, __subjectDrawerId: id }, "");
+      historyPushedRef.current = true;
+    }
+
+    const handlePopState = () => {
+      if (!historyPushedRef.current) return;
+      historyPushedRef.current = false;
+      closedByPopStateRef.current = true;
+      onCloseRef.current();
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      if (historyPushedRef.current && !closedByPopStateRef.current) {
+        historyPushedRef.current = false;
+        window.history.back();
+      }
+    };
+  }, [isOpen, id]);
 
   // 抽屉展开时锁住底层页面滚动条，彻底杜绝移动端双滚动条与穿透滑动
   useEffect(() => {
@@ -185,7 +221,7 @@ export function SubjectDetailDrawer({ id, onClose }: SubjectDetailDrawerProps) {
           </header>
 
           {/* 抽屉滚动内容体 */}
-          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 pt-4 sm:pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
             {loading ? (
               <div className="space-y-5 animate-pulse">
                 <div className="flex flex-row gap-3.5 sm:gap-5">

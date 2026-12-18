@@ -5,7 +5,9 @@ import {
   CalendarDays,
   ChevronDown,
   Clapperboard,
+  Flame,
   Gamepad2,
+  Home,
   Leaf,
   Menu,
   MessageSquareText,
@@ -36,7 +38,8 @@ import {
 } from "~/components/ui/navigation-menu";
 import { cn } from "~/lib/utils";
 import { BGM_MENUS, type MenuGroup } from "~/lib/bangumi/menus";
-import { SUBJECT_TYPE_ALL } from "~/lib/bangumi/types";
+import { buildListHref } from "~/lib/bangumi/params";
+import { SUBJECT_TYPE, SUBJECT_TYPE_ALL } from "~/lib/bangumi/types";
 
 const NEWS_MENU: MenuGroup = {
   type: "news",
@@ -102,29 +105,52 @@ const BLOG_MENU: MenuGroup = {
 
 const ALL_NAV_MENUS: MenuGroup[] = [...BGM_MENUS, NEWS_MENU, BLOG_MENU];
 
-type SiteNavProps = { activeType?: string; searchType?: string };
+type SiteNavProps = {
+  activeType?: string;
+  searchType?: string;
+  hideMobileBottomNav?: boolean;
+};
 
-export function SiteNav({ activeType, searchType = SUBJECT_TYPE_ALL }: SiteNavProps) {
+export function SiteNav({
+  activeType,
+  searchType = SUBJECT_TYPE_ALL,
+  hideMobileBottomNav = false,
+}: SiteNavProps) {
   const location = useLocation();
   const [menuValue, setMenuValue] = useState<string | null>(null);
   const [menuOpened, setMenuOpened] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [drawerMounted, setDrawerMounted] = useState(false);
+  const [focusSearch, setFocusSearch] = useState(false);
 
   const handleMenuChange = (next: string | null) => {
     if (next !== null && !menuOpened) setMenuOpened(true);
     setMenuValue(next);
   };
 
-  const handleMobileOpenChange = (next: boolean) => {
+  const handleMobileOpenChange = (next: boolean, autoFocusSearch = false) => {
     if (next && !drawerMounted) setDrawerMounted(true);
+    setFocusSearch(next && autoFocusSearch);
     setMobileOpen(next);
   };
 
   useEffect(() => {
     setMenuValue(null);
     setMobileOpen(false);
+    setFocusSearch(false);
   }, [location.pathname, location.search]);
+
+  const searchParams = new URLSearchParams(location.search);
+  const isHomeRoute = location.pathname === "/";
+  const isCalendarRoute =
+    location.pathname.startsWith("/anime") && searchParams.get("view") === "calendar";
+  const isRankRoute =
+    location.pathname.startsWith("/anime") &&
+    searchParams.get("view") !== "calendar" &&
+    searchParams.get("view") !== "search" &&
+    !location.pathname.includes("/blog");
+  const isNewsRoute = location.pathname.startsWith("/news");
+  const isSearchRoute = searchParams.get("view") === "search";
 
   // 根据当前路由确定高亮选中的导航分组
   const currentActive = location.pathname.startsWith("/news")
@@ -134,9 +160,9 @@ export function SiteNav({ activeType, searchType = SUBJECT_TYPE_ALL }: SiteNavPr
       : activeType;
 
   return (
-    <Dialog open={mobileOpen} onOpenChange={handleMobileOpenChange}>
+    <Dialog open={mobileOpen} onOpenChange={(next) => handleMobileOpenChange(next, false)}>
       <header className="fixed inset-x-0 top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-md transform-gpu">
-        <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-2 px-4 sm:gap-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-2 px-3 sm:gap-4 sm:px-6 lg:h-16">
           {/* 移动端汉堡菜单 */}
           <DialogTrigger
             render={
@@ -231,7 +257,7 @@ export function SiteNav({ activeType, searchType = SUBJECT_TYPE_ALL }: SiteNavPr
               variant="ghost"
               size="icon-lg"
               type="button"
-              onClick={() => handleMobileOpenChange(true)}
+              onClick={() => handleMobileOpenChange(true, true)}
               aria-label="打开侧边栏搜索"
               className="text-muted-foreground hover:text-primary"
             >
@@ -243,7 +269,87 @@ export function SiteNav({ activeType, searchType = SUBJECT_TYPE_ALL }: SiteNavPr
         </div>
       </header>
 
-      <div className="h-16 shrink-0" aria-hidden="true" />
+      <div className="h-14 shrink-0 lg:h-16" aria-hidden="true" />
+
+      {/* 移动端底部快捷导航栏：1 步直达首页、放送、排行、资讯与搜索 */}
+      {!hideMobileBottomNav ? (
+        <nav
+          aria-label="移动端快捷导航"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-border/70 bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md transform-gpu lg:hidden"
+        >
+          <div className="mx-auto grid h-14 max-w-lg grid-cols-5 items-center px-1">
+            <Link
+              to="/"
+              prefetch="intent"
+              aria-current={isHomeRoute ? "page" : undefined}
+              className={cn(
+                "flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition-colors",
+                isHomeRoute
+                  ? "font-bold text-primary"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Home className="size-4.5" aria-hidden />
+              <span>首页</span>
+            </Link>
+            <Link
+              to={buildListHref({ type: SUBJECT_TYPE.anime, view: "calendar" })}
+              prefetch="intent"
+              aria-current={isCalendarRoute ? "page" : undefined}
+              className={cn(
+                "flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition-colors",
+                isCalendarRoute
+                  ? "font-bold text-primary"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <CalendarDays className="size-4.5" aria-hidden />
+              <span>放送</span>
+            </Link>
+            <Link
+              to={buildListHref({ type: SUBJECT_TYPE.anime, sort: "rank" })}
+              prefetch="intent"
+              aria-current={isRankRoute ? "page" : undefined}
+              className={cn(
+                "flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition-colors",
+                isRankRoute
+                  ? "font-bold text-primary"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Flame className="size-4.5" aria-hidden />
+              <span>排行</span>
+            </Link>
+            <Link
+              to="/news"
+              prefetch="intent"
+              aria-current={isNewsRoute ? "page" : undefined}
+              className={cn(
+                "flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition-colors",
+                isNewsRoute
+                  ? "font-bold text-primary"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Newspaper className="size-4.5" aria-hidden />
+              <span>资讯</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => handleMobileOpenChange(true, true)}
+              className={cn(
+                "flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium transition-colors",
+                isSearchRoute || mobileOpen
+                  ? "font-bold text-primary"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Search className="size-4.5" aria-hidden />
+              <span>搜索</span>
+            </button>
+          </div>
+        </nav>
+      ) : null}
 
       {/* 移动端侧边抽屉导航：仅在首次打开后挂载内部导航树，避免每次 SSR 渲染隐藏的 40+ 链接与搜索表单，同时保留关闭动画 */}
       {drawerMounted ? (
@@ -261,6 +367,7 @@ export function SiteNav({ activeType, searchType = SUBJECT_TYPE_ALL }: SiteNavPr
             <SearchForm
               variant="drawer"
               defaultType={searchType}
+              autoFocus={focusSearch}
               onSearchSubmit={() => setMobileOpen(false)}
             />
           </div>

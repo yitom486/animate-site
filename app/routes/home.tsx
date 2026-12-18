@@ -128,11 +128,11 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         />
 
         <section
-          className="grid gap-8 border-b border-border/70 py-8 sm:py-14 lg:grid-cols-[1.45fr_1fr] lg:gap-14"
+          className="grid gap-5 border-b border-border/70 py-5 sm:py-12 lg:grid-cols-[1.45fr_1fr] lg:gap-14 lg:py-14"
           aria-labelledby="home-title"
         >
           <div>
-            <div className="mb-3 sm:mb-4 flex items-center gap-2 text-xs font-semibold tracking-wider text-primary">
+            <div className="mb-2 sm:mb-4 flex items-center gap-2 text-xs font-semibold tracking-wider text-primary">
               <span className="h-px w-6 bg-primary" aria-hidden />
               作品索引 · 每日放送 · 社区交流
             </div>
@@ -144,16 +144,16 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               <br className="hidden sm:block" />
               从这里找。
             </h1>
-            <p className="mt-3 sm:mt-4 max-w-lg text-xs sm:text-sm leading-6 sm:leading-7 text-muted-foreground">
+            <p className="mt-2 sm:mt-4 max-w-lg text-xs sm:text-sm leading-6 sm:leading-7 text-muted-foreground line-clamp-2 sm:line-clamp-none">
               探索口碑新番、查看每日排期、直达正版播放与资源索引。动画、书籍、音乐、游戏，陪伴每个二次元爱好者的追番时光。
             </p>
-            {/* 桌面端 Hero 搜索框（移动端彻底隐藏，搜索统一收纳至侧边栏抽屉与顶部搜索图标） */}
-            <div className="mt-7 hidden lg:block">
+            {/* 全端 Hero 搜索框：移动端首屏即可直接输入搜索，免去多步进抽屉 */}
+            <div className="mt-4 sm:mt-7">
               <SearchForm variant="hero" />
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
-              <span className="font-mono text-[11px]">Bangumi 开放数据直连</span>
-              <span className="text-border">·</span>
+            <div className="mt-3 sm:mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
+              <span className="hidden sm:inline font-mono text-[11px]">Bangumi 开放数据直连</span>
+              <span className="hidden sm:inline text-border">·</span>
               <Link
                 to={buildListHref({ type: SUBJECT_TYPE.anime, sort: "rank" })}
                 className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
@@ -161,10 +161,44 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                 探索高分神作榜
                 <ArrowRight className="size-3" />
               </Link>
+              <span className="text-border lg:hidden">·</span>
+              <Link
+                to="/anime/blog"
+                prefetch="intent"
+                className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-primary lg:hidden"
+              >
+                社区日志
+              </Link>
             </div>
           </div>
 
-          <aside className="relative flex flex-col justify-between overflow-hidden rounded-2xl border border-primary/20 bg-card p-6 shadow-xs transition-all hover:border-primary/40 hover:shadow-md hover:shadow-primary/10 sm:p-7">
+          {/* 移动端紧凑放送入口条：避免占用整屏高度，让今日放送番剧封面直达首屏 */}
+          <Link
+            to={buildListHref({ type: SUBJECT_TYPE.anime, view: "calendar" })}
+            prefetch="intent"
+            className="flex items-center justify-between gap-3 rounded-xl border border-primary/25 bg-card px-4 py-3 shadow-xs transition-colors active:scale-[0.99] hover:border-primary/40 lg:hidden"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
+                <CalendarDays className="size-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-serif text-sm font-bold text-foreground">新番放送周历</span>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-bold text-primary">
+                    <span className="size-1.5 rounded-full bg-primary animate-pulse" />
+                    今日 {todayItems.length} 部
+                  </span>
+                </div>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  周一至周日实时排期 · 直达正版播放源
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="size-4 shrink-0 text-primary" />
+          </Link>
+
+          <aside className="relative hidden flex-col justify-between overflow-hidden rounded-2xl border border-primary/20 bg-card p-6 shadow-xs transition-all hover:border-primary/40 hover:shadow-md hover:shadow-primary/10 sm:p-7 lg:flex">
             <div className="pointer-events-none absolute -right-6 -bottom-6 text-primary/5">
               <CalendarDays className="size-36" aria-hidden />
             </div>
@@ -213,8 +247,11 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 
         {/* 今日放送速递板块（封面第一动线） */}
         {todayItems.length > 0 ? (
-          <section className="border-b border-border/70 py-10" aria-labelledby="today-title">
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <section
+            className="border-b border-border/70 py-6 sm:py-10"
+            aria-labelledby="today-title"
+          >
+            <div className="mb-4 sm:mb-6 flex flex-wrap items-end justify-between gap-3 sm:gap-4">
               <div>
                 <div className="flex items-center gap-2">
                   <div className="flex size-7 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
@@ -245,7 +282,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {todayItems.slice(0, 6).map((item, idx) => (
                 <AnimeCard
                   key={item.id}
@@ -261,8 +298,8 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 
         {/* 当季高分瞩目板块 */}
         {hotItems.length > 0 ? (
-          <section className="border-b border-border/70 py-10" aria-labelledby="hot-title">
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <section className="border-b border-border/70 py-6 sm:py-10" aria-labelledby="hot-title">
+            <div className="mb-4 sm:mb-6 flex flex-wrap items-end justify-between gap-3 sm:gap-4">
               <div>
                 <div className="flex items-center gap-2">
                   <div className="flex size-7 items-center justify-center rounded-lg border border-warning/30 bg-warning/10 text-rating">
@@ -289,7 +326,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {hotItems.map((item, idx) => (
                 <AnimeCard
                   key={item.id}
@@ -342,7 +379,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         <HomeNewsPanel />
       </main>
 
-      <footer className="border-t border-border/70">
+      <footer className="border-t border-border/70 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-6 text-xs text-muted-foreground sm:flex-row sm:justify-between sm:px-8">
           <span className="font-mono text-[11px]">亚域空间 · 记录与发现</span>
           <span>作品资料来自 Bangumi，播放与资源链接由第三方提供。</span>

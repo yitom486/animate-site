@@ -23,9 +23,26 @@ const HOT_LIST_QUERIES: URLSearchParams[] = [
   new URLSearchParams({ type: SUBJECT_TYPE.anime, sort: "rank" }),
 ];
 
+type NetworkInformationLike = {
+  saveData?: boolean;
+  effectiveType?: string;
+};
+
+function shouldSkipBackgroundPreload(): boolean {
+  if (typeof window === "undefined") return true;
+  const conn = (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
+  if (conn?.saveData) return true;
+  if (conn?.effectiveType && /^(?:slow-2g|2g|3g)$/i.test(conn.effectiveType)) return true;
+  // 移动端窄屏跳过无条件后台预拉，节省蜂窝流量与边缘 Worker 调用
+  if (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 1023px)").matches) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * 预热高流量列表（今日放送周表 + 排行榜首页）。
- * 不阻塞导航；失败静默。命中后 anime layout clientLoader 直接读内存。
+ * 仅在桌面端且非省流/慢网环境下空闲执行，不阻塞首屏导航；失败静默。
  */
 export function preloadHotAnimeLists(scheduleResult?: AnimeListResult): void {
   if (typeof window === "undefined") return;
@@ -34,17 +51,30 @@ export function preloadHotAnimeLists(scheduleResult?: AnimeListResult): void {
     rememberAnimeList(HOT_LIST_QUERIES[0], scheduleResult);
   }
 
-  for (const params of HOT_LIST_QUERIES) {
-    const keyParams = params;
-    if (readAnimeListCache(keyParams)) continue;
-    const url = `/api/anime/list?${keyParams}`;
-    void fetch(url)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: AnimeListResult | null) => {
-        if (data) rememberAnimeList(keyParams, data);
-      })
-      .catch(() => {
-        /* ignore preload errors */
-      });
+  if (shouldSkipBackgroundPreload()) return;
+
+  const run = () => {
+    for (const params of HOT_LIST_QUERIES) {
+      const keyParams = params;
+      if (readAnimeListCache(keyParams)) continue;
+      const url = `/api/anime/list?${keyParams}`;
+      void fetch(url)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: AnimeListResult | null) => {
+          if (data) rememberAnimeList(keyParams, data);
+        })
+        .catch(() => {
+          /* ignore preload errors */
+        });
+    }
+  };
+
+  const idleWindow = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  };
+  if (typeof idleWindow.requestIdleCallback === "function") {
+    idleWindow.requestIdleCallback(run, { timeout: 2500 });
+  } else {
+    globalThis.setTimeout(run, 1200);
   }
 }

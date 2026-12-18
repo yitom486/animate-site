@@ -154,7 +154,7 @@ export default function BlogListPage({ loaderData }: Route.ComponentProps) {
     <div className="celadon-page flex min-h-screen flex-col text-foreground">
       <SiteNav activeType={blogSectionToSubjectType(section)} />
 
-      <main className="mx-auto w-full max-w-5xl overflow-x-hidden px-3 py-5 sm:px-6 sm:py-6">
+      <main className="mx-auto w-full max-w-5xl overflow-x-hidden px-3 py-5 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6 lg:pb-10">
         <header className="celadon-glass rounded-lg p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">

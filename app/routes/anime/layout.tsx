@@ -108,9 +108,9 @@ function hasListFilterParams(searchParams: URLSearchParams): boolean {
 
 export function HydrateFallback() {
   return (
-    <div className="flex h-screen flex-col bg-background text-foreground">
+    <div className="flex h-dvh flex-col bg-background text-foreground">
       <SiteNav activeType={SUBJECT_TYPE.anime} />
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden p-3">
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden p-1.5 sm:p-3">
         <AnimeListSkeleton />
       </div>
     </div>
@@ -239,17 +239,18 @@ export default function AnimeLayout({ loaderData }: Route.ComponentProps) {
   const listParams = mergeListParams(baseParams, page);
 
   return (
-    <div className="flex h-screen flex-col bg-background text-foreground">
+    <div className="flex h-dvh flex-col bg-background text-foreground">
       <SiteNav
         activeType={type === SUBJECT_TYPE_ALL ? undefined : type}
         searchType={view === "search" ? type : SUBJECT_TYPE_ALL}
+        hideMobileBottomNav={routeHasDetail}
       />
 
       <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden p-1.5 sm:p-3">
         <section
           className={cn(
             "flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-card transition-opacity duration-300",
-            isMobile && routeHasDetail && "hidden",
+            routeHasDetail && "hidden lg:flex",
           )}
         >
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-3 sm:px-5 sm:py-4">
@@ -290,7 +291,7 @@ export default function AnimeLayout({ loaderData }: Route.ComponentProps) {
           <div
             ref={listScrollRef}
             className={cn(
-              "min-h-0 flex-1 overflow-y-auto transition-opacity duration-200",
+              "min-h-0 flex-1 overflow-y-auto pb-[calc(4.5rem+env(safe-area-inset-bottom))] transition-opacity duration-200 lg:pb-0",
               isListLoading && "pointer-events-none opacity-50",
             )}
           >
@@ -364,11 +365,11 @@ export default function AnimeLayout({ loaderData }: Route.ComponentProps) {
             aria-label="作品详情"
             className={cn(
               "fixed z-50 flex flex-col overflow-hidden bg-card shadow-2xl duration-250 ease-out",
-              isMobile
-                ? "inset-0 rounded-none border-0 animate-in fade-in-0"
-                : expanded
-                  ? "inset-4 rounded-xl border border-border/70 animate-in fade-in-0 zoom-in-95"
-                  : "inset-y-0 right-0 h-full w-full max-w-2xl border-l border-border/70 animate-in slide-in-from-right",
+              // 使用纯响应式 CSS，避免 SSR 首帧按桌面弹窗渲染后 hydrate 跳变为全屏
+              "inset-0 rounded-none border-0 animate-in fade-in-0",
+              expanded
+                ? "lg:inset-4 lg:rounded-xl lg:border lg:border-border/70 lg:zoom-in-95"
+                : "lg:inset-y-0 lg:left-auto lg:right-0 lg:h-full lg:w-full lg:max-w-2xl lg:border-l lg:border-border/70 lg:slide-in-from-right",
             )}
           >
             {outlet}

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { isRouteErrorResponse, Link, useOutletContext, useSearchParams } from "react-router";
-import { ArrowLeft, Maximize2, Minimize2, X } from "lucide-react";
+import { ArrowLeft, Check, Maximize2, Minimize2, Share2, X } from "lucide-react";
 import type { Route } from "./+types/detail";
 import type { AnimeOutletContext } from "./layout";
 import { Badge } from "~/components/ui/badge";
@@ -125,6 +125,33 @@ export default function AnimeDetailRoute({ loaderData }: Route.ComponentProps) {
   const countValue = subject.total_episodes || subject.eps;
   const tags = (subject.tags ?? []).slice(0, 6);
   const isAnime = isAnimeSubjectType(subject.type);
+  const mainEpsCount = isAnime ? episodes.filter((e) => e.type === 0).length : 0;
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [copied, setCopied] = useState(false);
+
+  const handleShareLink = useCallback(async () => {
+    if (typeof window === "undefined") return;
+    const shareUrl = window.location.href;
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title, url: shareUrl });
+        return;
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // 用户取消原生分享面板或剪贴板不可用时静默忽略
+    }
+  }, [title]);
+
+  const scrollToSection = useCallback((sectionId: string) => {
+    const container = scrollContainerRef.current;
+    const target = container?.querySelector<HTMLElement>(`#${sectionId}`);
+    if (!container || !target) return;
+    const top = Math.max(0, target.offsetTop - 52);
+    container.scrollTo({ top, behavior: "smooth" });
+  }, []);
 
   const links: Record<string, string> = {
     bangumi: BGM_WEB_ROUTES.subject(subject.id),
@@ -137,66 +164,129 @@ export default function AnimeDetailRoute({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className="flex h-full flex-col">
-      {/* 操作条：桌面可展开/收起；移动端提供返回列表、条目标题与关闭 */}
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-border/70 bg-card/85 px-4 backdrop-blur-md">
-        {isMobile ? (
-          <Link
-            to={listBackUrl}
-            viewTransition
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-card px-2.5 py-1.5 text-xs font-bold text-foreground shadow-2xs transition-colors hover:border-primary/40 hover:text-primary"
-          >
-            <ArrowLeft className="size-3.5 text-primary" />
-            <span>返回列表</span>
-          </Link>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setExpanded(!expanded)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-card px-3 py-1.5 text-xs font-bold text-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-primary"
-          >
-            {expanded ? (
-              <>
-                <Minimize2 className="size-3.5 text-primary" /> 退出全屏
-              </>
-            ) : (
-              <>
-                <Maximize2 className="size-3.5 text-primary" /> 展开全屏
-              </>
-            )}
-          </button>
-        )}
+      {/* 操作条：纯 CSS 区分移动端与桌面端，消除 SSR 水合闪跳与重复关闭按钮 */}
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card/90 px-3 sm:px-4 backdrop-blur-md">
+        <Link
+          to={listBackUrl}
+          viewTransition
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border/70 bg-card px-2.5 py-1.5 text-xs font-bold text-foreground shadow-2xs transition-colors hover:border-primary/40 hover:text-primary lg:hidden"
+        >
+          <ArrowLeft className="size-3.5 text-primary" />
+          <span>返回</span>
+        </Link>
 
-        {isMobile ? (
-          <span className="mx-2 truncate font-serif text-sm font-bold text-foreground">
-            {title}
-          </span>
-        ) : null}
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          className="hidden items-center gap-1.5 rounded-lg border border-border/70 bg-card px-3 py-1.5 text-xs font-bold text-foreground shadow-2xs transition-all hover:border-primary/40 hover:text-primary lg:inline-flex"
+        >
+          {expanded ? (
+            <>
+              <Minimize2 className="size-3.5 text-primary" /> 退出全屏
+            </>
+          ) : (
+            <>
+              <Maximize2 className="size-3.5 text-primary" /> 展开全屏
+            </>
+          )}
+        </button>
+
+        <span className="min-w-0 flex-1 truncate text-center font-serif text-sm font-bold text-foreground lg:hidden">
+          {title}
+        </span>
+
+        <button
+          type="button"
+          onClick={() => void handleShareLink()}
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border/70 bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground shadow-2xs transition-colors hover:border-primary/40 hover:text-primary lg:hidden"
+          aria-label="分享或复制链接"
+        >
+          {copied ? (
+            <>
+              <Check className="size-3.5 text-primary" />
+              <span className="text-primary">已复制</span>
+            </>
+          ) : (
+            <Share2 className="size-3.5" />
+          )}
+        </button>
 
         <Link
           to={listBackUrl}
           viewTransition
-          className="rounded-lg border border-border/70 bg-card p-1.5 text-muted-foreground shadow-2xs transition-colors hover:border-primary/40 hover:text-primary"
+          className="hidden rounded-lg border border-border/70 bg-card p-1.5 text-muted-foreground shadow-2xs transition-colors hover:border-primary/40 hover:text-primary lg:inline-flex"
           aria-label="关闭"
         >
           <X className="size-4" />
         </Link>
       </div>
 
-      <div className="min-w-0 flex-1 overflow-y-auto p-4">
-        <div className={showFull ? "mx-auto max-w-5xl space-y-6" : "space-y-4"}>
-          <DetailOverview
-            subject={subject}
-            staff={staff}
-            tags={tags}
-            countValue={countValue}
-            expanded={showFull}
-            onExpand={() => {
-              if (!isMobile) setExpanded(true);
-            }}
-          />
+      {/* 移动端吸顶章节目录条：一键直达播放源、分集、吐槽与关联条目 */}
+      <nav
+        aria-label="详情快捷目录"
+        className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border/60 bg-background/90 px-3 py-2 backdrop-blur-sm lg:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => scrollToSection("detail-overview")}
+          className="shrink-0 rounded-full border border-border/70 bg-card px-3 py-1 text-xs font-medium text-foreground transition-colors active:bg-primary/10 active:text-primary"
+        >
+          概览
+        </button>
+        {isAnime ? (
+          <button
+            type="button"
+            onClick={() => scrollToSection("detail-watch")}
+            className="shrink-0 rounded-full border border-border/70 bg-card px-3 py-1 text-xs font-medium text-foreground transition-colors active:bg-primary/10 active:text-primary"
+          >
+            播放与资源
+          </button>
+        ) : null}
+        {mainEpsCount > 0 ? (
+          <button
+            type="button"
+            onClick={() => scrollToSection("detail-episodes")}
+            className="shrink-0 rounded-full border border-border/70 bg-card px-3 py-1 text-xs font-medium text-foreground transition-colors active:bg-primary/10 active:text-primary"
+          >
+            章节 ({mainEpsCount})
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => scrollToSection("detail-comments")}
+          className="shrink-0 rounded-full border border-border/70 bg-card px-3 py-1 text-xs font-medium text-foreground transition-colors active:bg-primary/10 active:text-primary"
+        >
+          吐槽
+        </button>
+        <button
+          type="button"
+          onClick={() => scrollToSection("detail-relations")}
+          className="shrink-0 rounded-full border border-border/70 bg-card px-3 py-1 text-xs font-medium text-foreground transition-colors active:bg-primary/10 active:text-primary"
+        >
+          关联
+        </button>
+      </nav>
+
+      <div
+        ref={scrollContainerRef}
+        className="relative min-w-0 flex-1 overflow-y-auto px-3 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:p-4"
+      >
+        <div className={showFull ? "mx-auto max-w-5xl space-y-5 sm:space-y-6" : "space-y-4"}>
+          <div id="detail-overview">
+            <DetailOverview
+              subject={subject}
+              staff={staff}
+              tags={tags}
+              countValue={countValue}
+              expanded={showFull}
+              onExpand={() => {
+                if (!isMobile) setExpanded(true);
+              }}
+            />
+          </div>
 
           {isAnime ? (
-            <>
+            <div id="detail-watch" className="space-y-4 sm:space-y-5">
               <StreamingPanel
                 key={`streaming-${subject.id}`}
                 id={String(subject.id)}
@@ -209,7 +299,7 @@ export default function AnimeDetailRoute({ loaderData }: Route.ComponentProps) {
                 date={subject.date}
                 searchKeyword={title}
               />
-            </>
+            </div>
           ) : null}
           <JumpLinks links={links} />
 
@@ -387,7 +477,10 @@ function FullExtras({
   return (
     <>
       {mainEps.length ? (
-        <section className="rounded-xl border border-border/70 bg-card p-5 shadow-xs">
+        <section
+          id="detail-episodes"
+          className="rounded-xl border border-border/70 bg-card p-4 sm:p-5 shadow-xs"
+        >
           <h2 className="mb-3 font-serif text-lg font-bold text-foreground">
             章节 <span className="font-mono text-sm text-muted-foreground">({mainEps.length})</span>
           </h2>
@@ -412,8 +505,12 @@ function FullExtras({
         </section>
       ) : null}
 
-      <SubjectComments id={String(subjectId)} />
-      <SubjectRelationsPanel id={String(subjectId)} enabled />
+      <div id="detail-comments">
+        <SubjectComments id={String(subjectId)} />
+      </div>
+      <div id="detail-relations">
+        <SubjectRelationsPanel id={String(subjectId)} enabled />
+      </div>
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Form, useLocation } from "react-router";
 import { ArrowRight, Search } from "lucide-react";
 import { Button } from "~/components/ui/button";
@@ -23,6 +23,7 @@ type SearchFormProps = {
   defaultType?: ListTypeValue | string;
   defaultQuery?: string;
   className?: string;
+  autoFocus?: boolean;
   onSearchSubmit?: () => void;
 };
 
@@ -31,14 +32,24 @@ export function SearchForm({
   defaultType = SUBJECT_TYPE_ALL,
   defaultQuery = "",
   className,
+  autoFocus = false,
   onSearchSubmit,
 }: SearchFormProps) {
   const isHero = variant === "hero";
   const isDrawer = variant === "drawer";
   const typeValue = defaultType || SUBJECT_TYPE_ALL;
   const location = useLocation();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(defaultQuery);
   const [selectedType, setSelectedType] = useState<string>(typeValue);
+
+  useEffect(() => {
+    if (!autoFocus) return;
+    const id = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [autoFocus]);
 
   // 保持关键词与分类范围与 URL 搜索状态同步，避免跨页搜索时范围错位
   useEffect(() => {
@@ -110,6 +121,7 @@ export function SearchForm({
           </Select>
 
           <Input
+            ref={inputRef}
             id="drawer-search-q"
             name="q"
             type="search"
@@ -118,7 +130,7 @@ export function SearchForm({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索作品名、原名…"
             enterKeyHint="search"
-            className="h-8 min-w-0 flex-1 border-0 bg-transparent px-1 text-sm text-foreground shadow-none focus-visible:ring-0 dark:bg-transparent placeholder:text-muted-foreground placeholder:text-xs"
+            className="h-8 min-w-0 flex-1 border-0 bg-transparent px-1 text-base sm:text-sm text-foreground shadow-none focus-visible:ring-0 dark:bg-transparent placeholder:text-muted-foreground placeholder:text-xs"
           />
 
           <Button
@@ -188,6 +200,7 @@ export function SearchForm({
           <Search className="hidden sm:block size-5 shrink-0 text-primary" aria-hidden />
         )}
         <Input
+          ref={inputRef}
           id={isHero ? "hero-search-q" : "nav-search-q"}
           name="q"
           type="search"
@@ -199,8 +212,8 @@ export function SearchForm({
           className={cn(
             "min-w-0 flex-1 border-0 bg-transparent px-1 shadow-none focus-visible:ring-0 dark:bg-transparent",
             isHero
-              ? "h-9 text-xs sm:h-10 sm:text-sm text-foreground placeholder:text-muted-foreground placeholder:truncate"
-              : "h-8 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground placeholder:truncate",
+              ? "h-9 text-base sm:h-10 sm:text-sm text-foreground placeholder:text-muted-foreground placeholder:truncate placeholder:text-xs sm:placeholder:text-sm"
+              : "h-8 text-base sm:text-sm text-foreground placeholder:text-muted-foreground placeholder:truncate",
           )}
         />
         {isHero ? (
