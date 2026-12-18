@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
-  data,
   isRouteErrorResponse,
   Links,
   Meta,
@@ -9,48 +8,19 @@ import {
   Scripts,
   ScrollRestoration,
   useNavigation,
-  useRouteLoaderData,
-  type ShouldRevalidateFunctionArgs,
 } from "react-router";
 
 import type { Route } from "./+types/root";
 import { HamsterLoader } from "./components/hamster-loader";
-import { ThemeProvider, themeFromCookie, themeInitScript } from "./lib/theme";
+import { ThemeProvider, themeInitScript } from "./lib/theme";
 import { createQueryClient } from "./lib/query-client";
 import "./app.css";
 
 export const links: Route.LinksFunction = () => [];
 
-export function loader({ request }: Route.LoaderArgs) {
-  // root loader 包含请求者的主题偏好，不能与公开 API 共用 CDN 缓存策略。
-  return data(
-    { theme: themeFromCookie(request.headers.get("Cookie")) },
-    {
-      headers: { "Cache-Control": "private, no-cache" },
-    },
-  );
-}
-
-/** 主题由客户端 ThemeProvider 维护；普通 Link / 回退不必重跑 root loader。 */
-export function shouldRevalidate({
-  formMethod,
-  defaultShouldRevalidate,
-}: ShouldRevalidateFunctionArgs) {
-  if (formMethod && formMethod.toUpperCase() !== "GET") {
-    return defaultShouldRevalidate;
-  }
-  return false;
-}
-
 export function Layout({ children }: { children: React.ReactNode }) {
-  const theme = useRouteLoaderData<typeof loader>("root")?.theme ?? "system";
   return (
-    <html
-      lang="zh-CN"
-      className={theme === "dark" ? "dark" : undefined}
-      data-theme={theme}
-      suppressHydrationWarning
-    >
+    <html lang="zh-CN" data-theme="system" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -61,7 +31,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="icon" href="/icon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/icon.svg" />
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript(theme) }} />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript() }} />
         <Meta />
         <Links />
       </head>
@@ -77,7 +47,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 /** 缓存命中的回退通常 <150ms；延迟显示避免闪一下像整页重载。 */
 const LOADER_DELAY_MS = 180;
 
-export default function App({ loaderData }: Route.ComponentProps) {
+export default function App() {
   // 每棵应用树独立实例：SSR 请求间不共享用户数据，浏览器路由切换时保留缓存。
   const [queryClient] = useState(createQueryClient);
   const navigation = useNavigation();
@@ -94,7 +64,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider initialTheme={loaderData.theme}>
+      <ThemeProvider>
         <Outlet />
         <HamsterLoader show={showLoader} />
       </ThemeProvider>

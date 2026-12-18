@@ -27,9 +27,11 @@ export default async function handleRequest(
     await body.allReady;
   }
 
-  responseHeaders.set("Content-Type", "text/html");
-  // HTML 内含 Cookie 决定的亮暗主题；公开数据由独立数据缓存复用。
-  responseHeaders.set("Cache-Control", "private, no-cache");
+  responseHeaders.set("Content-Type", "text/html; charset=utf-8");
+  // 未进入公共 HTML 缓存策略的页面与错误响应保底为 private, no-cache；公开路由由边缘缓存层覆盖为 public。
+  if (!responseHeaders.has("Cache-Control")) {
+    responseHeaders.set("Cache-Control", "private, no-cache");
+  }
 
   return new Response(body, {
     headers: responseHeaders,

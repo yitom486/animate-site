@@ -1,5 +1,4 @@
 import { secondsUntilShanghaiMidnightCapped, shanghaiDateKey } from "../bangumi/calendar-utils";
-import { themeFromCookie } from "../theme";
 
 const BLOCKED_SCANNER_RE =
   /^\/(?:\.env(?:[./_-].*)?|\.git(?:\/.*)?|wp-(?:admin|login|content|includes)(?:\/.*)?|xmlrpc\.php)|(?:\.(?:php|asp|aspx|jsp))$/i;
@@ -82,6 +81,7 @@ type EdgeCachePlan =
       kind: "html";
       cacheKeyUrl: string;
       ttlSeconds: number;
+      swrSeconds: number;
     };
 
 export function isBlockedScannerPath(pathname: string): boolean {
@@ -105,34 +105,42 @@ function canonicalSearchParams(searchParams: URLSearchParams): URLSearchParams {
   return next;
 }
 
-function resolveHtmlTtlSeconds(
+function resolveHtmlCachePolicy(
   pathname: string,
   searchParams: URLSearchParams,
-): { ttlSeconds: number; dateSensitive: boolean } | null {
+): { ttlSeconds: number; swrSeconds: number; dateSensitive: boolean } | null {
   if (pathname === "/") {
-    return { ttlSeconds: secondsUntilShanghaiMidnightCapped(300), dateSensitive: true };
+    return {
+      ttlSeconds: secondsUntilShanghaiMidnightCapped(300),
+      swrSeconds: secondsUntilShanghaiMidnightCapped(1800),
+      dateSensitive: true,
+    };
   }
   if (pathname === "/anime" || pathname === "/anime/") {
     const view = searchParams.get("view") ?? "";
     if (view === "calendar") {
-      return { ttlSeconds: secondsUntilShanghaiMidnightCapped(600), dateSensitive: true };
+      return {
+        ttlSeconds: secondsUntilShanghaiMidnightCapped(600),
+        swrSeconds: secondsUntilShanghaiMidnightCapped(3600),
+        dateSensitive: true,
+      };
     }
     if (view === "search") {
-      return { ttlSeconds: 300, dateSensitive: false };
+      return { ttlSeconds: 300, swrSeconds: 1800, dateSensitive: false };
     }
-    return { ttlSeconds: 600, dateSensitive: false };
+    return { ttlSeconds: 600, swrSeconds: 3600, dateSensitive: false };
   }
   if (ANIME_DETAIL_RE.test(pathname)) {
-    return { ttlSeconds: 3600, dateSensitive: false };
+    return { ttlSeconds: 3600, swrSeconds: 86400, dateSensitive: false };
   }
   if (pathname === "/news" || pathname === "/news/") {
-    return { ttlSeconds: 60, dateSensitive: false };
+    return { ttlSeconds: 60, swrSeconds: 600, dateSensitive: false };
   }
   if (NEWS_DETAIL_RE.test(pathname)) {
-    return { ttlSeconds: 300, dateSensitive: false };
+    return { ttlSeconds: 300, swrSeconds: 3600, dateSensitive: false };
   }
   if (pathname === "/season" || pathname === "/season/") {
-    return { ttlSeconds: 900, dateSensitive: false };
+    return { ttlSeconds: 900, swrSeconds: 86400, dateSensitive: false };
   }
   if (
     pathname === "/discover" ||
@@ -140,16 +148,26 @@ function resolveHtmlTtlSeconds(
     pathname === "/watchlist" ||
     pathname === "/watchlist/"
   ) {
-    return { ttlSeconds: 900, dateSensitive: false };
+    return { ttlSeconds: 900, swrSeconds: 86400, dateSensitive: false };
   }
   if (PERSON_DETAIL_RE.test(pathname)) {
-    return { ttlSeconds: 3600, dateSensitive: false };
+    return { ttlSeconds: 3600, swrSeconds: 86400, dateSensitive: false };
   }
   const blogMatch = BLOG_SECTION_RE.exec(pathname);
   if (blogMatch) {
-    return { ttlSeconds: blogMatch[1] ? 3600 : 600, dateSensitive: false };
+    return blogMatch[1]
+      ? { ttlSeconds: 3600, swrSeconds: 86400, dateSensitive: false }
+      : { ttlSeconds: 600, swrSeconds: 3600, dateSensitive: false };
   }
   return null;
+}
+
+export function buildPublicHtmlCacheControl(ttlSeconds: number, swrSeconds: number): string {
+  const sMaxAge = Math.max(1, Math.floor(ttlSeconds));
+  const swr = Math.max(0, Math.floor(swrSeconds));
+  return swr > 0
+    ? `public, max-age=0, must-revalidate, s-maxage=${sMaxAge}, stale-while-revalidate=${swr}`
+    : `public, max-age=0, must-revalidate, s-maxage=${sMaxAge}`;
 }
 
 function isCacheablePublicApiPath(pathname: string): boolean {
@@ -209,19 +227,19 @@ export function resolveEdgeCachePlan(request: Request): EdgeCachePlan | null {
     };
   }
 
-  const htmlPolicy = resolveHtmlTtlSeconds(pathname, url.searchParams);
+  const htmlPolicy = resolveHtmlCachePolicy(pathname, url.searchParams);
   if (!htmlPolicy) return null;
 
   const params = canonicalSearchParams(url.searchParams);
-  params.set("__theme", themeFromCookie(request.headers.get("Cookie")));
   if (htmlPolicy.dateSensitive) {
     params.set("__day", shanghaiDateKey());
   }
   const qs = params.toString();
   return {
     kind: "html",
-    cacheKeyUrl: `https://edge-html.internal/v1${pathname}${qs ? `?${qs}` : ""}`,
+    cacheKeyUrl: `https://edge-html.internal/v2${pathname}${qs ? `?${qs}` : ""}`,
     ttlSeconds: htmlPolicy.ttlSeconds,
+    swrSeconds: htmlPolicy.swrSeconds,
   };
 }
 
@@ -254,8 +272,8 @@ function getDefaultEdgeCache(): Cache | null {
  * - `/__manifest` 使用进程内 L1 + Cache API L2 缓存，彻底消除高频路由清单穿透
  * - `/api/img` 在进入 React Router 之前直接命中 Cache API L2
  * - 公开 `/api/*` 响应按 Cache-Control 共享边缘缓存（Cloudflare 默认不缓存无静态后缀的 JSON）
- * - HTML 页面按 `celadon-theme`（仅 system/light/dark 三态）分桶写入 Cache API，
- *   对外仍保持 `Cache-Control: private, no-cache`，既防止跨用户主题串页，又避免重复 SSR 触发 10ms CPU 超限。
+ * - 公开 HTML 页面主题已迁移到前端 localStorage + 首屏防闪脚本，HTML 响应与个人 Cookie 彻底解耦，
+ *   统一按共享键写入 Cache API L2 并下发 `public, max-age=0, must-revalidate, s-maxage=..., stale-while-revalidate=...` 给 CDN 缓存。
  */
 export async function handleWithEdgeCache(
   request: Request,
@@ -318,7 +336,7 @@ export async function handleWithEdgeCache(
     if (cached) {
       const headers = new Headers(cached.headers);
       if (plan.kind === "html") {
-        headers.set("Cache-Control", "private, no-cache");
+        headers.set("Cache-Control", buildPublicHtmlCacheControl(plan.ttlSeconds, plan.swrSeconds));
       }
       headers.set("X-Edge-Cache", "HIT");
       if (plan.kind === "manifest") {
@@ -378,6 +396,11 @@ export async function handleWithEdgeCache(
       plan.immutable
         ? "public, max-age=3600, s-maxage=86400, immutable"
         : `public, max-age=${Math.min(storeTtlSeconds, 300)}, s-maxage=${storeTtlSeconds}`,
+    );
+  } else if (plan.kind === "html") {
+    responseHeaders.set(
+      "Cache-Control",
+      buildPublicHtmlCacheControl(plan.ttlSeconds, plan.swrSeconds),
     );
   }
   responseHeaders.set("X-Edge-Cache", "MISS");

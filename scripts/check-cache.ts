@@ -366,7 +366,7 @@ try {
   const lightPlan = resolveEdgeCachePlan(
     new Request("https://lowbculture.com/", { headers: { Cookie: "celadon-theme=light" } }),
   );
-  assert.ok(darkPlan && lightPlan && darkPlan.cacheKeyUrl !== lightPlan.cacheKeyUrl);
+  assert.ok(darkPlan && lightPlan && darkPlan.cacheKeyUrl === lightPlan.cacheKeyUrl);
 
   let ssrCalls = 0;
   const htmlReq = () =>
@@ -376,7 +376,7 @@ try {
     (p) => pendingWaits.push(p),
     async () => {
       ssrCalls++;
-      return new Response("<html>dark</html>", {
+      return new Response("<html>shared</html>", {
         status: 200,
         headers: {
           "Content-Type": "text/html; charset=utf-8",
@@ -386,12 +386,15 @@ try {
     },
   );
   assert.equal(missHtml.headers.get("X-Edge-Cache"), "MISS");
-  assert.equal(missHtml.headers.get("Cache-Control"), "private, no-cache");
-  assert.equal(await missHtml.text(), "<html>dark</html>");
+  assert.match(
+    missHtml.headers.get("Cache-Control") ?? "",
+    /^public, max-age=0, must-revalidate, s-maxage=\d+, stale-while-revalidate=\d+$/,
+  );
+  assert.equal(await missHtml.text(), "<html>shared</html>");
   await Promise.all(pendingWaits);
 
   const hitHtml = await handleWithEdgeCache(
-    htmlReq(),
+    new Request("https://lowbculture.com/", { headers: { Cookie: "celadon-theme=light" } }),
     (p) => pendingWaits.push(p),
     async () => {
       ssrCalls++;
@@ -399,8 +402,11 @@ try {
     },
   );
   assert.equal(hitHtml.headers.get("X-Edge-Cache"), "HIT");
-  assert.equal(hitHtml.headers.get("Cache-Control"), "private, no-cache");
-  assert.equal(await hitHtml.text(), "<html>dark</html>");
+  assert.match(
+    hitHtml.headers.get("Cache-Control") ?? "",
+    /^public, max-age=0, must-revalidate, s-maxage=\d+, stale-while-revalidate=\d+$/,
+  );
+  assert.equal(await hitHtml.text(), "<html>shared</html>");
   assert.equal(ssrCalls, 1);
 
   const blockedRes = await handleWithEdgeCache(
@@ -412,7 +418,7 @@ try {
   );
   assert.equal(blockedRes.status, 404);
 
-  // 验证直链详情延后背景列表加载与边缘详情缓存 TTL
+  // 验证直链详情延后背景列表加载与边缘详情缓存 TTL/SWR
   assert.equal(isDirectDetailDeferred("/anime/596771", new URLSearchParams()), true);
   assert.equal(isDirectDetailDeferred("/anime/596771", new URLSearchParams("split=1")), false);
   assert.equal(
@@ -423,6 +429,7 @@ try {
   const detailHtmlPlan = resolveEdgeCachePlan(new Request("https://lowbculture.com/anime/596771"));
   assert.equal(detailHtmlPlan?.kind, "html");
   assert.equal(detailHtmlPlan?.kind === "html" ? detailHtmlPlan.ttlSeconds : undefined, 3600);
+  assert.equal(detailHtmlPlan?.kind === "html" ? detailHtmlPlan.swrSeconds : undefined, 86400);
 
   console.log(
     "缓存检查通过：LRU/TTL、并发合并、失败重试、取消隔离、边缘写入等待、跨 isolate L2 命中、缓存键、API 诊断头与入口边缘缓存。",
