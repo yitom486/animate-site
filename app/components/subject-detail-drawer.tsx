@@ -24,6 +24,7 @@ import { DownloadsPanel } from "~/components/downloads-panel";
 import { SubjectRelationsPanel } from "~/components/subject-relations";
 import { SubjectComments } from "~/components/subject-comments";
 import { AnimeCover } from "~/components/anime-cover";
+import { WatchlistControl } from "~/components/watchlist-control";
 import { toProxiedImageUrl } from "~/lib/anime-meta";
 import { buildDetailUrl } from "~/lib/bangumi/params";
 import { BGM_WEB_ROUTES } from "~/lib/external-links";
@@ -326,6 +327,17 @@ export function SubjectDetailDrawer({ id, onClose }: SubjectDetailDrawerProps) {
                     </div>
                   </div>
                 </div>
+
+                {/* 本地追番单与集数进度条 */}
+                <WatchlistControl
+                  id={subject.id}
+                  title={title}
+                  image={toProxiedImageUrl(subject.images?.large || subject.images?.common)}
+                  score={subject.rating?.score}
+                  subjectType={subject.type}
+                  totalEpisodes={countValue}
+                  showEpisodes={isAnime}
+                />
 
                 {/* 标签墙：全宽展示，在移动端自然多行换行排列，彻底规避狭窄右栏挤压 */}
                 {subject.tags?.length ? (

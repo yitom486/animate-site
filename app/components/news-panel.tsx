@@ -1,9 +1,19 @@
-import { ArrowRight, Building2, CalendarDays, Clock, MapPin, Sparkles, Tv } from "lucide-react";
+import {
+  ArrowRight,
+  Building2,
+  CalendarDays,
+  CalendarPlus,
+  Clock,
+  MapPin,
+  Sparkles,
+  Tv,
+} from "lucide-react";
 import { Link } from "react-router";
 import type { NewsFeed, NewsItem } from "~/lib/news/types";
 import { NEWS_FEEDS, formatNewsDate, newsListHref } from "~/lib/news/config";
 import { usableNewsCoverUrl } from "~/lib/news/cover";
 import { pickNewsShowcase, parseNewsItemMeta } from "~/lib/news/display";
+import { downloadEventIcs, parseEventDateRange } from "~/lib/news/ics";
 import { Skeleton } from "~/components/ui/skeleton";
 import { cn } from "~/lib/utils";
 
@@ -81,6 +91,7 @@ export function NewsCard({ item }: { item: NewsItem }) {
   const meta = parseNewsItemMeta(item);
   const cover = usableNewsCoverUrl(item.image);
   const isEvent = item.channel === "events";
+  const hasCalendarDate = isEvent && Boolean(parseEventDateRange(meta.eventDates));
 
   return (
     <Link
@@ -155,15 +166,31 @@ export function NewsCard({ item }: { item: NewsItem }) {
           ) : null}
         </div>
 
-        <div className="flex items-center justify-between border-t border-border/60 pt-2.5 text-xs">
+        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs">
           <span className="truncate text-muted-foreground">{item.source}</span>
-          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-primary transition-transform group-hover:translate-x-0.5">
-            阅读全文
-            <ArrowRight
-              className="size-3.5 transition-transform group-hover:translate-x-1"
-              aria-hidden
-            />
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            {hasCalendarDate ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  downloadEventIcs(item);
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
+              >
+                <CalendarPlus className="size-3" />
+                加日历
+              </button>
+            ) : null}
+            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-primary transition-transform group-hover:translate-x-0.5">
+              阅读全文
+              <ArrowRight
+                className="size-3.5 transition-transform group-hover:translate-x-1"
+                aria-hidden
+              />
+            </span>
+          </div>
         </div>
       </div>
 

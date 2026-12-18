@@ -1,11 +1,22 @@
+import { useMemo, useState } from "react";
 import { Link, isRouteErrorResponse } from "react-router";
-import { CalendarDays, ChevronLeft, ChevronRight, Newspaper, Sparkles, Tv } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  Newspaper,
+  Sparkles,
+  Tv,
+} from "lucide-react";
 import type { Route } from "./+types/list";
 import { SiteNav } from "~/components/site-nav";
 import { NewsArticleList, NewsSyncStatus } from "~/components/news-panel";
 import { Button } from "~/components/ui/button";
 import { newsDbFromContext, readNewsFeed } from "~/lib/news/db.server";
 import { newsListHref, parseNewsChannel } from "~/lib/news/config";
+import { parseNewsItemMeta } from "~/lib/news/display";
+import { extractEventCity } from "~/lib/news/ics";
 import { seedNewsListQuery } from "~/lib/news/queries";
 import { CACHE_MAX_ENTRIES, CACHE_TTL_LIST_MS } from "~/lib/bangumi/constants";
 import { createRouteClientCache, readThroughRouteCache } from "~/lib/route-client-cache";
@@ -70,6 +81,34 @@ export function meta() {
 }
 
 export default function NewsListPage({ loaderData: { feed, channel } }: Route.ComponentProps) {
+  const [selectedCity, setSelectedCity] = useState<string>("all");
+
+  const cityStats = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of feed.items) {
+      if (item.channel !== "events") continue;
+      const city = extractEventCity(parseNewsItemMeta(item).location);
+      if (city) counts.set(city, (counts.get(city) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12);
+  }, [feed.items]);
+
+  const activeCity =
+    selectedCity !== "all" && cityStats.some(([city]) => city === selectedCity)
+      ? selectedCity
+      : "all";
+
+  const visibleItems = useMemo(() => {
+    if (activeCity === "all") return feed.items;
+    return feed.items.filter(
+      (item) =>
+        item.channel === "events" &&
+        extractEventCity(parseNewsItemMeta(item).location) === activeCity,
+    );
+  }, [activeCity, feed.items]);
+
   return (
     <div className="celadon-page min-h-screen text-foreground">
       <SiteNav />
@@ -120,12 +159,48 @@ export default function NewsListPage({ loaderData: { feed, channel } }: Route.Co
               );
             })}
           </nav>
+          {/* 漫展城市快捷筛选条（含漫展条目时自动出现） */}
+          {cityStats.length > 0 ? (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                <MapPin className="size-3.5 text-primary" />
+                漫展城市:
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedCity("all")}
+                className={cn(
+                  "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                  activeCity === "all"
+                    ? "border-primary bg-primary font-bold text-primary-foreground"
+                    : "border-border/70 bg-card text-muted-foreground hover:border-primary/40",
+                )}
+              >
+                全部
+              </button>
+              {cityStats.map(([city, cnt]) => (
+                <button
+                  key={city}
+                  type="button"
+                  onClick={() => setSelectedCity(city)}
+                  className={cn(
+                    "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                    activeCity === city
+                      ? "border-primary bg-primary font-bold text-primary-foreground"
+                      : "border-border/70 bg-card text-muted-foreground hover:border-primary/40",
+                  )}
+                >
+                  {city} <span className="font-mono text-[10px] opacity-80">{cnt}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
         </header>
 
         {/* 资讯卡片网格流 */}
         <section aria-label="资讯列表" className="mt-2">
-          {feed.items.length ? (
-            <NewsArticleList items={feed.items} variant="grid" />
+          {visibleItems.length ? (
+            <NewsArticleList items={visibleItems} variant="grid" />
           ) : (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/80 bg-card/40 py-16 text-center">
               <Newspaper className="size-10 text-muted-foreground/60" />

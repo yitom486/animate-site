@@ -14,6 +14,12 @@ export const BGM_API_ROUTES = {
   /** 角色 */
   subjectCharacters: (id: string | number) => `/subjects/${id}/characters`,
 
+  /** 人物 / 声优 / 制作公司详情 */
+  personDetail: (id: string | number) => `/persons/${id}`,
+
+  /** 人物 / 制作公司参与作品 */
+  personSubjects: (id: string | number) => `/persons/${id}/subjects`,
+
   /** 章节列表 */
   episodes: () => `/episodes`,
 

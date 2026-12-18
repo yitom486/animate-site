@@ -82,7 +82,15 @@ export function SubjectRelationsPanel({ id, enabled }: { id: string; enabled: bo
                   <span className="block truncate text-xs font-medium text-foreground">
                     {c.name}
                   </span>
-                  {c.relation ? (
+                  {c.actor ? (
+                    <Link
+                      to={`/person/${c.actor.id}`}
+                      prefetch="intent"
+                      className="block truncate text-[10px] font-medium text-primary hover:underline"
+                    >
+                      CV: {c.actor.name}
+                    </Link>
+                  ) : c.relation ? (
                     <span className="block truncate text-[10px] text-muted-foreground">
                       {c.relation}
                     </span>

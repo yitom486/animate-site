@@ -17,6 +17,7 @@ import { buildListUrl, listParamsFromSearch } from "~/lib/bangumi/params";
 import { BGM_WEB_ROUTES, THIRD_PARTY_SEARCH } from "~/lib/external-links";
 import { StreamingPanel } from "~/components/streaming-panel";
 import { SubjectRelationsPanel } from "~/components/subject-relations";
+import { WatchlistControl } from "~/components/watchlist-control";
 import {
   isAnimeSubjectType,
   subjectCountLabel,
@@ -110,7 +111,7 @@ export function HydrateFallback() {
 }
 
 export default function AnimeDetailRoute({ loaderData }: Route.ComponentProps) {
-  const { subject, staff, episodes } = loaderData;
+  const { subject, staff, staffLinks, episodes } = loaderData;
   const { isMobile, expanded, setExpanded } = useOutletContext<AnimeOutletContext>();
   const [searchParams] = useSearchParams();
 
@@ -272,16 +273,26 @@ export default function AnimeDetailRoute({ loaderData }: Route.ComponentProps) {
         className="relative min-w-0 flex-1 overflow-y-auto px-3 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:p-4"
       >
         <div className={showFull ? "mx-auto max-w-5xl space-y-5 sm:space-y-6" : "space-y-4"}>
-          <div id="detail-overview">
+          <div id="detail-overview" className="space-y-4">
             <DetailOverview
               subject={subject}
               staff={staff}
+              staffLinks={staffLinks}
               tags={tags}
               countValue={countValue}
               expanded={showFull}
               onExpand={() => {
                 if (!isMobile) setExpanded(true);
               }}
+            />
+            <WatchlistControl
+              id={subject.id}
+              title={title}
+              image={subject.images?.large || subject.images?.common}
+              score={subject.rating?.score}
+              subjectType={subject.type}
+              totalEpisodes={countValue}
+              showEpisodes={isAnime}
             />
           </div>
 
@@ -316,6 +327,7 @@ export default function AnimeDetailRoute({ loaderData }: Route.ComponentProps) {
 function DetailOverview({
   subject,
   staff,
+  staffLinks,
   tags,
   countValue,
   expanded,
@@ -323,6 +335,7 @@ function DetailOverview({
 }: {
   subject: SubjectDetail;
   staff: Record<string, string>;
+  staffLinks?: DetailPayload["staffLinks"];
   tags: Array<{ name: string }>;
   countValue?: number;
   expanded: boolean;
@@ -435,6 +448,28 @@ function DetailOverview({
         ))}
         <Row k="平台" v={subject.platform} />
       </dl>
+
+      {/* 制作人员与公司作品索引直达 */}
+      {staffLinks && staffLinks.length > 0 ? (
+        <div className="mt-3.5 border-t border-border/70 pt-3">
+          <div className="mb-2 text-[11px] font-bold text-muted-foreground">
+            主创与制作公司时间线（点击查看历年作品）
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {staffLinks.map((person) => (
+              <Link
+                key={`${person.role}-${person.id}`}
+                to={`/person/${person.id}`}
+                prefetch="intent"
+                className="inline-flex items-center gap-1 rounded-full border border-border/80 bg-muted/40 px-2.5 py-0.5 text-[11px] text-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
+              >
+                <span className="text-muted-foreground">{person.role}:</span>
+                <span className="font-medium">{person.name}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {/* 剧情简介（常驻展示，折叠态提供展开按钮） */}
       {subject.summary ? (

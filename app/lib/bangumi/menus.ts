@@ -1,7 +1,9 @@
 import {
   BookOpen,
+  BookmarkCheck,
   CalendarDays,
   Clapperboard,
+  Dices,
   Flame,
   Gamepad2,
   Layers,
@@ -40,7 +42,6 @@ export type MenuGroup = {
 
 const shanghai = getShanghaiParts();
 const CURRENT_YEAR = String(shanghai.year);
-const CURRENT_MONTH = String(shanghai.month);
 
 function animeLinks(): MenuLink[] {
   const links: MenuLink[] = [
@@ -69,15 +70,22 @@ function animeLinks(): MenuLink[] {
       icon: Sparkles,
     },
     {
-      to: buildListHref({
-        type: SUBJECT_TYPE.anime,
-        view: "season",
-        year: CURRENT_YEAR,
-        month: CURRENT_MONTH,
-      }),
-      title: "当季新番",
-      desc: `${CURRENT_YEAR}年${CURRENT_MONTH}月`,
+      to: "/season",
+      title: "季度新番导视",
+      desc: `${CURRENT_YEAR}年季度专题`,
       icon: Tv,
+    },
+    {
+      to: "/discover",
+      title: "剧荒盲盒抽番",
+      desc: "按条件随机推荐",
+      icon: Dices,
+    },
+    {
+      to: "/watchlist",
+      title: "我的追番单",
+      desc: "本机进度与备份",
+      icon: BookmarkCheck,
     },
   ];
 

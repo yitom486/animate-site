@@ -29,8 +29,15 @@ export type SubjectDetail = {
   infobox?: InfoboxItem[];
 };
 
+export type StaffLink = {
+  role: string;
+  id: number;
+  name: string;
+};
+
 export type DetailPayload = {
   subject: SubjectDetail;
   staff: Record<string, string>;
+  staffLinks?: StaffLink[];
   episodes: Episode[];
 };

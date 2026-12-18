@@ -52,6 +52,35 @@ export function pickStaff(persons: Person[]) {
   return pickStaffByType(persons, 2);
 }
 
+const KEY_STAFF_ROLES = new Set([
+  "导演",
+  "监督",
+  "总导演",
+  "原作",
+  "系列构成",
+  "动画制作",
+  "制作",
+  "音乐",
+  "人物设定",
+  "作者",
+  "开发",
+  "发行",
+]);
+
+function pickStaffLinks(persons: Person[]) {
+  const seen = new Set<string>();
+  const links: Array<{ role: string; id: number; name: string }> = [];
+  for (const p of persons ?? []) {
+    if (!p?.id || !p.name || !KEY_STAFF_ROLES.has(p.relation)) continue;
+    const key = `${p.relation}:${p.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    links.push({ role: p.relation, id: p.id, name: p.name });
+    if (links.length >= 12) break;
+  }
+  return links;
+}
+
 /** 复合查询详情接口（包含基本信息、人员、章节），带 LRU + single-flight */
 export async function fetchCachedDetail(
   id: string,
@@ -59,7 +88,7 @@ export async function fetchCachedDetail(
 ): Promise<DetailPayload> {
   return withCache(
     serverDetailCache,
-    `detail:v2:${id}`,
+    `detail:v3:${id}`,
     async () => {
       const opts = detailOpts(options);
       const [subject, persons] = await Promise.all([
@@ -74,6 +103,7 @@ export async function fetchCachedDetail(
       return {
         subject,
         staff: pickStaffByType(persons, subject.type),
+        staffLinks: pickStaffLinks(persons),
         episodes,
       };
     },
@@ -95,6 +125,10 @@ export type CharacterLite = {
   name: string;
   relation: string;
   image?: string;
+  actor?: {
+    id: number;
+    name: string;
+  };
 };
 
 export type SubjectRelationsPayload = {
@@ -116,6 +150,7 @@ type RawCharacter = {
   name?: string;
   relation?: string;
   images?: { grid?: string; small?: string; medium?: string };
+  actors?: Array<{ id: number; name?: string }>;
 };
 
 const relationsCache = createCache<SubjectRelationsPayload>({
@@ -151,12 +186,19 @@ export async function fetchSubjectRelations(
         image: toHttps(row.images?.grid || row.images?.small || row.images?.medium),
       }));
 
-      const characters: CharacterLite[] = (charactersRaw ?? []).slice(0, 16).map((row) => ({
-        id: row.id,
-        name: row.name ?? "",
-        relation: row.relation ?? "",
-        image: toHttps(row.images?.grid || row.images?.small || row.images?.medium),
-      }));
+      const characters: CharacterLite[] = (charactersRaw ?? []).slice(0, 16).map((row) => {
+        const mainActor = row.actors?.[0];
+        return {
+          id: row.id,
+          name: row.name ?? "",
+          relation: row.relation ?? "",
+          image: toHttps(row.images?.grid || row.images?.small || row.images?.medium),
+          actor:
+            mainActor?.id && mainActor.name
+              ? { id: mainActor.id, name: mainActor.name }
+              : undefined,
+        };
+      });
 
       return { related, characters };
     },

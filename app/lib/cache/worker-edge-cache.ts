@@ -9,6 +9,7 @@ const TRACKING_PARAMS = new Set(["fbclid", "gclid", "mc_cid", "mc_eid"]);
 const BLOG_SECTION_RE = /^\/(?:anime|book|music|game|real)\/blog(?:\/(\d+))?\/?$/;
 const ANIME_DETAIL_RE = /^\/anime\/\d+\/?$/;
 const NEWS_DETAIL_RE = /^\/news\/[a-f0-9]{64}\/?$/;
+const PERSON_DETAIL_RE = /^\/person\/\d+\/?$/;
 
 const ALLOWED_IMG_HOSTS = new Set(["lain.bgm.tv", "bgm.tv", "lain.chii.in", "chii.in"]);
 
@@ -129,6 +130,20 @@ function resolveHtmlTtlSeconds(
   }
   if (NEWS_DETAIL_RE.test(pathname)) {
     return { ttlSeconds: 300, dateSensitive: false };
+  }
+  if (pathname === "/season" || pathname === "/season/") {
+    return { ttlSeconds: 600, dateSensitive: false };
+  }
+  if (
+    pathname === "/discover" ||
+    pathname === "/discover/" ||
+    pathname === "/watchlist" ||
+    pathname === "/watchlist/"
+  ) {
+    return { ttlSeconds: 600, dateSensitive: false };
+  }
+  if (PERSON_DETAIL_RE.test(pathname)) {
+    return { ttlSeconds: 600, dateSensitive: false };
   }
   const blogMatch = BLOG_SECTION_RE.exec(pathname);
   if (blogMatch) {

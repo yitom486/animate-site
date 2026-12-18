@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Building2,
   CalendarDays,
+  CalendarPlus,
   Clock,
   ExternalLink,
   MapPin,
@@ -16,6 +17,7 @@ import { newsDbFromContext, readNewsArticle } from "~/lib/news/db.server";
 import { formatNewsDate, newsListHref } from "~/lib/news/config";
 import { renderNewsContent } from "~/lib/news/content.server";
 import { parseNewsItemMeta } from "~/lib/news/display";
+import { downloadEventIcs, parseEventDateRange } from "~/lib/news/ics";
 import { seedNewsDetailQuery } from "~/lib/news/queries";
 import { CACHE_MAX_ENTRIES, CACHE_TTL_DETAIL_MS } from "~/lib/bangumi/constants";
 import { createRouteClientCache, readThroughRouteCache } from "~/lib/route-client-cache";
@@ -158,6 +160,16 @@ export default function NewsDetailPage({ loaderData: { article } }: Route.Compon
                       展期时间
                     </div>
                     <p className="text-sm font-medium text-foreground">{meta.eventDates}</p>
+                    {parseEventDateRange(meta.eventDates) ? (
+                      <button
+                        type="button"
+                        onClick={() => downloadEventIcs(article)}
+                        className="mt-1.5 inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-card px-2.5 py-1 text-xs font-bold text-primary shadow-2xs transition-colors hover:bg-primary hover:text-primary-foreground"
+                      >
+                        <CalendarPlus className="size-3.5" />
+                        导出到手机日历 (.ics)
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>

@@ -3,8 +3,10 @@ import { Link, type ShouldRevalidateFunctionArgs } from "react-router";
 import {
   ArrowRight,
   BookOpen,
+  BookmarkCheck,
   CalendarCheck,
   CalendarDays,
+  Dices,
   Gamepad2,
   Music,
   Sparkles,
@@ -151,23 +153,37 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             <div className="mt-4 sm:mt-7">
               <SearchForm variant="hero" />
             </div>
-            <div className="mt-3 sm:mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
-              <span className="hidden sm:inline font-mono text-[11px]">Bangumi 开放数据直连</span>
-              <span className="hidden sm:inline text-border">·</span>
+            <div className="mt-3 sm:mt-4 flex flex-wrap items-center gap-2 text-xs">
+              <Link
+                to="/season"
+                prefetch="intent"
+                className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 font-bold text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
+              >
+                <Tv className="size-3.5" />
+                季度导视
+              </Link>
+              <Link
+                to="/discover"
+                prefetch="intent"
+                className="inline-flex items-center gap-1 rounded-full border border-border/80 bg-card px-3 py-1 font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              >
+                <Dices className="size-3.5 text-primary" />
+                盲盒抽番
+              </Link>
+              <Link
+                to="/watchlist"
+                prefetch="intent"
+                className="inline-flex items-center gap-1 rounded-full border border-border/80 bg-card px-3 py-1 font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              >
+                <BookmarkCheck className="size-3.5 text-primary" />
+                我的追番单
+              </Link>
               <Link
                 to={buildListHref({ type: SUBJECT_TYPE.anime, sort: "rank" })}
-                className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+                className="inline-flex items-center gap-1 px-1.5 py-1 font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
               >
-                探索高分神作榜
+                高分神作榜
                 <ArrowRight className="size-3" />
-              </Link>
-              <span className="text-border lg:hidden">·</span>
-              <Link
-                to="/anime/blog"
-                prefetch="intent"
-                className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-primary lg:hidden"
-              >
-                社区日志
               </Link>
             </div>
           </div>

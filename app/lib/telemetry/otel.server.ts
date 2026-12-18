@@ -248,6 +248,13 @@ export function classifyAnimateRoute(pathname: string): {
   if (/^\/anime\/\d+\/?$/.test(pathname)) return { surface: "html", route: "/anime/:id" };
   if (pathname === "/news" || pathname === "/news/") return { surface: "html", route: "/news" };
   if (/^\/news\/[a-f0-9]{64}\/?$/.test(pathname)) return { surface: "html", route: "/news/:id" };
+  if (pathname === "/season" || pathname === "/season/")
+    return { surface: "html", route: "/season" };
+  if (pathname === "/discover" || pathname === "/discover/")
+    return { surface: "html", route: "/discover" };
+  if (pathname === "/watchlist" || pathname === "/watchlist/")
+    return { surface: "html", route: "/watchlist" };
+  if (/^\/person\/\d+\/?$/.test(pathname)) return { surface: "html", route: "/person/:id" };
   if (/^\/(?:anime|book|music|game|real)\/blog\/?$/.test(pathname)) {
     return { surface: "html", route: "/:section/blog" };
   }

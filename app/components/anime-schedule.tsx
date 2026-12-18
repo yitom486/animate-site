@@ -1,7 +1,7 @@
 import { Button } from "~/components/ui/button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { CalendarDays, Eye, Heart, Star, Tv } from "lucide-react";
+import { BookmarkCheck, CalendarDays, Eye, Heart, Star, Tv } from "lucide-react";
 import { AnimeCalendarPicker } from "~/components/anime-calendar-picker";
 import { AnimeWeekOverview } from "~/components/anime-week-overview";
 import { SummaryModal, useCardExtra } from "~/components/anime-card-extra";
@@ -20,6 +20,7 @@ import {
   getWeekdayLabel,
 } from "~/lib/bangumi/calendar-utils";
 import { buildDetailUrl } from "~/lib/bangumi/params";
+import { useWatchlistItem, useWatchlistMap, WATCH_STATUS_LABEL } from "~/lib/watchlist";
 import type { CalendarDayGroup } from "~/lib/bangumi/types";
 
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -261,6 +262,7 @@ function ScheduleCard({
   }, [summary]);
 
   const detailHref = buildDetailUrl(item.id, listParams);
+  const watchEntry = useWatchlistItem(item.id);
 
   return (
     <div
@@ -299,9 +301,19 @@ function ScheduleCard({
         <div className="space-y-1.5 sm:space-y-2">
           <div className="flex items-start justify-between gap-2 sm:gap-3">
             <Link to={detailHref} prefetch="intent" className="min-w-0 flex-1">
-              <h3 className="line-clamp-2 font-serif text-sm font-bold leading-snug text-foreground transition-colors group-hover:text-primary sm:text-base">
-                {title}
-              </h3>
+              <div className="flex items-start gap-1.5">
+                <h3 className="line-clamp-2 font-serif text-sm font-bold leading-snug text-foreground transition-colors group-hover:text-primary sm:text-base">
+                  {title}
+                </h3>
+                {watchEntry ? (
+                  <span className="mt-0.5 inline-flex shrink-0 items-center gap-0.5 rounded-full border border-primary/25 bg-primary/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-primary">
+                    <BookmarkCheck className="size-2.5" />
+                    {watchEntry.progress > 0
+                      ? `第${watchEntry.progress}话`
+                      : WATCH_STATUS_LABEL[watchEntry.status]}
+                  </span>
+                ) : null}
+              </div>
               {nameJa ? (
                 <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground sm:text-[11px]">
                   {nameJa}
@@ -410,6 +422,8 @@ type AnimeScheduleProps = {
 export function AnimeSchedule({ schedule, activeId, listParams }: AnimeScheduleProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [onlyWatching, setOnlyWatching] = useState(false);
+  const watchlistMap = useWatchlistMap();
   const todayId = getBangumiWeekdayId();
   const selectedButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -544,17 +558,68 @@ export function AnimeSchedule({ schedule, activeId, listParams }: AnimeScheduleP
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">
           {selectedDay && selectedDay.items.length > 0 ? (
-            <div className="grid gap-4 lg:grid-cols-2">
-              {selectedDay.items.map((item, i) => (
-                <ScheduleCard
-                  key={item.id}
-                  item={item}
-                  rank={i + 1}
-                  listParams={routedListParams}
-                  active={activeId === String(item.id)}
-                />
-              ))}
-            </div>
+            (() => {
+              const trackedTodayCount = selectedDay.items.filter((item) =>
+                Boolean(watchlistMap[String(item.id)]),
+              ).length;
+              const visibleItems = onlyWatching
+                ? selectedDay.items.filter((item) => Boolean(watchlistMap[String(item.id)]))
+                : selectedDay.items;
+
+              return (
+                <div className="space-y-3">
+                  {trackedTodayCount > 0 || onlyWatching ? (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs">
+                      <span className="text-muted-foreground">
+                        本日有{" "}
+                        <strong className="font-mono text-primary">{trackedTodayCount}</strong>{" "}
+                        部在你的本地追番单中
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setOnlyWatching((v) => !v)}
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors",
+                          onlyWatching
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-primary/30 bg-card text-primary hover:bg-primary/10",
+                        )}
+                      >
+                        <BookmarkCheck className="size-3" />
+                        {onlyWatching ? "显示全部" : "仅看我在追"}
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {visibleItems.length > 0 ? (
+                    <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
+                      {visibleItems.map((item, i) => (
+                        <ScheduleCard
+                          key={item.id}
+                          item={item}
+                          rank={i + 1}
+                          listParams={routedListParams}
+                          active={activeId === String(item.id)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-dashed border-primary/25 bg-card py-12 text-center">
+                      <p className="font-serif text-sm font-semibold text-muted-foreground">
+                        本日暂无你在追的新番
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setOnlyWatching(false)}
+                        className="mt-2 text-xs font-bold text-primary hover:underline"
+                      >
+                        查看本日全部 {selectedDay.items.length} 部放送
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()
           ) : (
             <div className="rounded-lg border border-dashed border-primary/25 bg-card py-14 text-center shadow-inner">
               <Tv className="mx-auto size-8 text-primary" />
