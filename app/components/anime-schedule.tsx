@@ -91,58 +91,108 @@ function CurrentTimeBar({
   }, []);
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/70 bg-card p-3 sm:p-4 shadow-xs">
-      <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 text-primary shadow-xs">
-        <CalendarDays className="size-5" />
+    <div className="rounded-xl border border-border/70 bg-card p-3 shadow-xs sm:p-4">
+      {/* 移动端紧凑双行控制条：去除右侧大块留白与重复标题，把首屏空间留给番剧卡片 */}
+      <div className="flex flex-col gap-2.5 sm:hidden">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="size-2 shrink-0 rounded-full bg-primary animate-pulse" />
+            <span className="truncate font-mono text-xs font-bold text-foreground">
+              {formatDisplayDate(selectedDate)}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5 font-mono text-[11px]">
+            <span className="rounded-md border border-primary/25 bg-primary/10 px-2 py-0.5 font-bold text-primary">
+              当日 {selectedCount}
+            </span>
+            <span className="rounded-md border border-border/70 bg-muted/60 px-2 py-0.5 text-muted-foreground">
+              本周 {totalCount}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={onOpenPicker}
+            className="inline-flex h-8.5 w-full items-center justify-center gap-1.5 rounded-lg border border-border/70 bg-background/60 px-3 text-xs font-bold text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+          >
+            <CalendarDays className="size-3.5 text-primary" />
+            选择日期
+          </Button>
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={mode === "overview" ? onShowDay : onShowOverview}
+            className={cn(
+              "inline-flex h-8.5 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold transition-all",
+              mode === "overview"
+                ? "border border-border/70 bg-background/60 text-foreground hover:border-primary/40 hover:text-primary"
+                : "border border-primary/25 bg-primary/10 text-primary hover:bg-primary/20",
+            )}
+          >
+            {mode === "overview" ? "单日视图" : "周总览"}
+          </Button>
+        </div>
       </div>
-      <div className="min-w-[220px] flex-1">
-        <div className="flex items-center gap-2">
-          <span className="block font-serif text-sm font-bold text-foreground">每日放送</span>
-          <span className="flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-primary">
-            <span className="size-1.5 rounded-full bg-primary animate-pulse" />
-            LIVE
+
+      {/* 桌面端完整信息栏 */}
+      <div className="hidden flex-wrap items-center gap-3 sm:flex">
+        <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 text-primary shadow-xs">
+          <CalendarDays className="size-5" />
+        </div>
+        <div className="min-w-[220px] flex-1">
+          <div className="flex items-center gap-2">
+            <span className="block font-serif text-sm font-bold text-foreground">每日放送</span>
+            <span className="flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-primary">
+              <span className="size-1.5 rounded-full bg-primary animate-pulse" />
+              LIVE
+            </span>
+          </div>
+          <time className="mt-0.5 block truncate font-mono text-[11px] font-semibold text-primary">
+            {now}
+          </time>
+          <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground">
+            当前选择：{formatDisplayDate(selectedDate)}
           </span>
         </div>
-        <time className="mt-0.5 block truncate font-mono text-[11px] font-semibold text-primary">
-          {now}
-        </time>
-        <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground">
-          当前选择：{formatDisplayDate(selectedDate)}
-        </span>
-      </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button
-          variant="ghost"
-          type="button"
-          onClick={onOpenPicker}
-          className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border/70 bg-card px-3 text-xs font-bold text-foreground shadow-xs transition-colors hover:border-primary/40 hover:text-primary"
-        >
-          <CalendarDays className="size-3.5 text-primary" />
-          选择日期
-        </Button>
-        <Button
-          variant="ghost"
-          type="button"
-          onClick={mode === "overview" ? onShowDay : onShowOverview}
-          className={cn(
-            "inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold shadow-xs transition-all",
-            mode === "overview"
-              ? "border border-border/70 bg-card text-foreground hover:border-primary/40 hover:text-primary"
-              : "border border-primary/25 bg-primary/10 text-primary hover:bg-primary/20",
-          )}
-        >
-          {mode === "overview" ? "单日视图" : "周总览"}
-        </Button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={onOpenPicker}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border/70 bg-card px-3 text-xs font-bold text-foreground shadow-xs transition-colors hover:border-primary/40 hover:text-primary"
+          >
+            <CalendarDays className="size-3.5 text-primary" />
+            选择日期
+          </Button>
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={mode === "overview" ? onShowDay : onShowOverview}
+            className={cn(
+              "inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold shadow-xs transition-all",
+              mode === "overview"
+                ? "border border-border/70 bg-card text-foreground hover:border-primary/40 hover:text-primary"
+                : "border border-primary/25 bg-primary/10 text-primary hover:bg-primary/20",
+            )}
+          >
+            {mode === "overview" ? "单日视图" : "周总览"}
+          </Button>
 
-        <div className="grid grid-cols-2 gap-2 text-center">
-          <div className="rounded-xl border border-primary/25 bg-card/80 px-3 py-2 shadow-xs">
-            <span className="block font-mono text-sm font-bold text-primary">{selectedCount}</span>
-            <span className="text-[10px] text-muted-foreground">选日放送</span>
-          </div>
-          <div className="rounded-xl border border-info/25 bg-card/80 px-3 py-2 shadow-xs">
-            <span className="block font-mono text-sm font-bold text-info">{totalCount}</span>
-            <span className="text-[10px] text-muted-foreground">本周收录</span>
+          <div className="grid grid-cols-2 gap-2 text-center">
+            <div className="rounded-xl border border-primary/25 bg-card/80 px-3 py-2 shadow-xs">
+              <span className="block font-mono text-sm font-bold text-primary">
+                {selectedCount}
+              </span>
+              <span className="text-[10px] text-muted-foreground">选日放送</span>
+            </div>
+            <div className="rounded-xl border border-info/25 bg-card/80 px-3 py-2 shadow-xs">
+              <span className="block font-mono text-sm font-bold text-info">{totalCount}</span>
+              <span className="text-[10px] text-muted-foreground">本周收录</span>
+            </div>
           </div>
         </div>
       </div>
@@ -210,17 +260,23 @@ function ScheduleCard({
     setSummaryTruncated(el.scrollHeight - el.clientHeight > 1);
   }, [summary]);
 
+  const detailHref = buildDetailUrl(item.id, listParams);
+
   return (
     <div
       ref={ref}
       title={subtitle ? `${title} · ${subtitle}` : title}
       className={cn(
-        "group relative flex flex-col gap-3.5 overflow-hidden rounded-xl border border-border/70 bg-card p-3 sm:p-4 shadow-xs transition-all duration-300 ease-out sm:flex-row [content-visibility:auto] [contain-intrinsic-size:auto_200px]",
-        "hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5",
+        "group relative flex flex-row gap-3 overflow-hidden rounded-xl border border-border/70 bg-card p-2.5 shadow-xs transition-all duration-300 ease-out sm:gap-4 sm:p-4 [content-visibility:auto] [contain-intrinsic-size:auto_180px]",
+        "hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5",
         active && "border-primary/50 bg-card shadow-md shadow-primary/10 ring-2 ring-primary/40",
       )}
     >
-      <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted sm:w-28 md:w-32">
+      <Link
+        to={detailHref}
+        prefetch="intent"
+        className="relative aspect-[3/4] w-24 shrink-0 self-start overflow-hidden rounded-lg border border-border/60 bg-muted sm:w-28 md:w-32"
+      >
         <AnimeCover
           url={cover?.src}
           srcSet={cover?.srcSet}
@@ -228,30 +284,30 @@ function ScheduleCard({
           alt={title}
           className="transition-transform duration-500 ease-out group-hover:scale-105"
         />
-        <span className="absolute top-2 left-2 rounded-md border border-primary/30 bg-background/95 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary shadow-xs">
+        <span className="absolute top-1.5 left-1.5 rounded-md border border-primary/30 bg-background/95 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary shadow-xs">
           #{rank}
         </span>
         {score != null ? (
-          <span className="absolute right-2 bottom-2 flex items-center gap-1 rounded-md border border-warning/30 bg-background/95 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rating shadow-xs">
+          <span className="absolute right-1.5 bottom-1.5 flex items-center gap-0.5 rounded-md border border-warning/30 bg-background/95 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rating shadow-xs">
             <Star className="size-2.5 fill-rating text-rating" />
             {score}
           </span>
         ) : null}
-      </div>
+      </Link>
 
-      <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 py-1">
-        <div className="space-y-2">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="line-clamp-2 font-serif text-base font-bold leading-snug text-foreground transition-colors group-hover:text-primary">
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 py-0.5 sm:gap-3 sm:py-1">
+        <div className="space-y-1.5 sm:space-y-2">
+          <div className="flex items-start justify-between gap-2 sm:gap-3">
+            <Link to={detailHref} prefetch="intent" className="min-w-0 flex-1">
+              <h3 className="line-clamp-2 font-serif text-sm font-bold leading-snug text-foreground transition-colors group-hover:text-primary sm:text-base">
                 {title}
               </h3>
               {nameJa ? (
-                <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
+                <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground sm:text-[11px]">
                   {nameJa}
                 </p>
               ) : null}
-            </div>
+            </Link>
             {airDate ? (
               <span className="hidden shrink-0 rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-primary md:inline-flex">
                 {airDate}
@@ -285,7 +341,7 @@ function ScheduleCard({
           ) : null}
 
           {staff && Object.keys(staff).length > 0 ? (
-            <dl className="space-y-0.5 text-[11px] text-muted-foreground">
+            <dl className="hidden space-y-0.5 text-[11px] text-muted-foreground sm:block">
               {Object.entries(staff).map(([k, v]) => (
                 <div key={k} className="flex gap-1.5">
                   <dt className="shrink-0 text-muted-foreground">{k}</dt>
@@ -295,9 +351,9 @@ function ScheduleCard({
             </dl>
           ) : null}
 
-          {/* 标签：官方元标签 + 普通标签 */}
+          {/* 标签：官方元标签 + 普通标签（移动端最多展示两行避免撑高卡片） */}
           {metaTags.length || tags.length ? (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex max-h-11 flex-wrap gap-1 overflow-hidden sm:max-h-none sm:gap-1.5">
               {metaTags.map((tag) => (
                 <span
                   key={`m-${tag}`}
@@ -318,7 +374,7 @@ function ScheduleCard({
           ) : null}
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-border/70 pt-3">
+        <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2 sm:gap-3 sm:pt-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-mono text-[10px] font-semibold text-muted-foreground">
               {ratingTotal
@@ -329,9 +385,9 @@ function ScheduleCard({
             <CollectionStat icon={Eye} label="在看" value={collection?.doing} />
           </div>
           <Link
-            to={buildDetailUrl(item.id, listParams)}
+            to={detailHref}
             prefetch="intent"
-            className="shrink-0 rounded-lg bg-primary/10 px-3 py-1.5 text-[11px] font-bold text-primary shadow-xs transition-colors hover:bg-primary hover:text-primary-foreground"
+            className="shrink-0 rounded-lg bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary shadow-xs transition-colors hover:bg-primary hover:text-primary-foreground sm:px-3 sm:py-1.5"
           >
             查看详情
           </Link>
@@ -411,7 +467,7 @@ export function AnimeSchedule({ schedule, activeId, listParams }: AnimeScheduleP
   }, [selectedDayId]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 p-3 sm:gap-5 sm:p-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 sm:gap-5 sm:p-4">
       <CurrentTimeBar
         totalCount={totalCount}
         selectedCount={selectedCount}
@@ -423,7 +479,7 @@ export function AnimeSchedule({ schedule, activeId, listParams }: AnimeScheduleP
       />
 
       {mode === "day" ? (
-        <div className="no-scrollbar flex shrink-0 gap-2 overflow-x-auto rounded-xl border border-border/70 bg-card p-2 shadow-xs">
+        <div className="no-scrollbar -mx-3 flex shrink-0 gap-2 overflow-x-auto px-3 py-0.5 sm:mx-0 sm:rounded-xl sm:border sm:border-border/70 sm:bg-card sm:p-2 sm:shadow-xs">
           {orderedDays.map((day) => {
             const isActive = selectedDay?.weekday.id === day.weekday.id;
             const isToday = todayId === day.weekday.id;
@@ -436,7 +492,7 @@ export function AnimeSchedule({ schedule, activeId, listParams }: AnimeScheduleP
                 type="button"
                 onClick={() => selectDay(day.weekday.id)}
                 className={cn(
-                  "relative flex min-w-[84px] flex-1 flex-col items-center justify-center gap-1.5 rounded-xl border px-4 py-3 font-serif text-xs font-bold tracking-wider transition-all duration-300",
+                  "relative flex min-w-[74px] flex-1 flex-col items-center justify-center gap-1 rounded-xl border px-3 py-2 font-serif text-xs font-bold tracking-wider transition-all duration-300 sm:min-w-[84px] sm:gap-1.5 sm:px-4 sm:py-3",
                   isActive
                     ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/20 hover:bg-primary/95 hover:text-primary-foreground"
                     : "border-border/70 bg-card text-foreground hover:border-primary/40 hover:bg-muted/40 hover:text-primary",

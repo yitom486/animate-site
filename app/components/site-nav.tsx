@@ -38,7 +38,7 @@ import {
 } from "~/components/ui/navigation-menu";
 import { cn } from "~/lib/utils";
 import { BGM_MENUS, type MenuGroup } from "~/lib/bangumi/menus";
-import { buildListHref } from "~/lib/bangumi/params";
+import { buildListHref, parseListQuery } from "~/lib/bangumi/params";
 import { SUBJECT_TYPE, SUBJECT_TYPE_ALL } from "~/lib/bangumi/types";
 
 const NEWS_MENU: MenuGroup = {
@@ -142,15 +142,13 @@ export function SiteNav({
 
   const searchParams = new URLSearchParams(location.search);
   const isHomeRoute = location.pathname === "/";
-  const isCalendarRoute =
-    location.pathname.startsWith("/anime") && searchParams.get("view") === "calendar";
-  const isRankRoute =
-    location.pathname.startsWith("/anime") &&
-    searchParams.get("view") !== "calendar" &&
-    searchParams.get("view") !== "search" &&
-    !location.pathname.includes("/blog");
+  const isAnimeSection =
+    location.pathname.startsWith("/anime") && !location.pathname.includes("/blog");
+  const parsedAnimeQuery = isAnimeSection ? parseListQuery(searchParams) : null;
+  const isCalendarRoute = parsedAnimeQuery?.view === "calendar";
+  const isSearchRoute = parsedAnimeQuery?.view === "search";
+  const isRankRoute = Boolean(parsedAnimeQuery && parsedAnimeQuery.view === "");
   const isNewsRoute = location.pathname.startsWith("/news");
-  const isSearchRoute = searchParams.get("view") === "search";
 
   // 根据当前路由确定高亮选中的导航分组
   const currentActive = location.pathname.startsWith("/news")

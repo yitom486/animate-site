@@ -8,7 +8,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router";
-import { CalendarDays, MessageSquareText } from "lucide-react";
+import { MessageSquareText } from "lucide-react";
 import type { Route } from "./+types/layout";
 import { AnimeCard } from "~/components/anime-card";
 import { AnimeSchedule } from "~/components/anime-schedule";
@@ -21,7 +21,6 @@ import { SiteNav } from "~/components/site-nav";
 import { cn } from "~/lib/utils";
 import {
   buildDetailUrl,
-  buildListHref,
   buildListUrl,
   LIST_REVALIDATE_KEYS,
   listParamsFromSearch,
@@ -246,38 +245,26 @@ export default function AnimeLayout({ loaderData }: Route.ComponentProps) {
         hideMobileBottomNav={routeHasDetail}
       />
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden p-1.5 sm:p-3">
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden p-0 sm:p-3">
         <section
           className={cn(
-            "flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-card transition-opacity duration-300",
+            "flex min-w-0 flex-col overflow-hidden bg-background sm:rounded-xl sm:border sm:border-border/70 sm:bg-card transition-opacity duration-300",
             routeHasDetail && "hidden lg:flex",
           )}
         >
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-3 sm:px-5 sm:py-4">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3.5 py-2.5 sm:gap-3 sm:px-5 sm:py-4">
             <div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <h2 className="font-serif text-xl font-bold text-foreground">{typeLabel}</h2>
-                <span className="text-sm text-muted-foreground">· {viewLabel}</span>
+              <div className="flex items-baseline gap-2">
+                <h2 className="font-serif text-lg font-bold text-foreground sm:text-xl">
+                  {typeLabel}
+                </h2>
+                <span className="text-xs text-muted-foreground sm:text-sm">· {viewLabel}</span>
               </div>
             </div>
             {isListLoading ? (
               <span className="rounded-full border border-primary/25 bg-card px-3 py-1 font-mono text-xs text-primary">
                 加载中…
               </span>
-            ) : null}
-            {schedule?.length ? (
-              <Link
-                to={buildListHref({
-                  type: SUBJECT_TYPE.anime,
-                  view: "calendar",
-                  calendar: "overview",
-                })}
-                prefetch="intent"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-primary/25 bg-card px-3 py-2 text-xs font-bold text-primary shadow-sm transition-colors hover:bg-muted/50"
-              >
-                <CalendarDays className="size-3.5" />
-                周总览
-              </Link>
             ) : null}
             {!schedule?.length ? (
               <AnimeRankFilter type={type} sort={sort} view={view} year={baseParams.year} />
