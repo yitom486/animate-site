@@ -252,3 +252,15 @@ export function importWatchlistJson(jsonText: string): { imported: number } {
   writeStore({ ...readStore(), ...normalized });
   return { imported: count };
 }
+
+export function mergeWatchlistItems(items: WatchlistItem[]): { imported: number } {
+  const rawRecord: Record<string, unknown> = {};
+  for (const item of items) {
+    rawRecord[String(item.id)] = item;
+  }
+  const normalized = normalizeStore(rawRecord);
+  const count = Object.keys(normalized).length;
+  if (count === 0) return { imported: 0 };
+  writeStore({ ...readStore(), ...normalized });
+  return { imported: count };
+}

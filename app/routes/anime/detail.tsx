@@ -163,8 +163,36 @@ export default function AnimeDetailRoute({ loaderData }: Route.ComponentProps) {
     links.subtitle = THIRD_PARTY_SEARCH.subtitle.build(title);
   }
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": isAnime ? "TVSeries" : "CreativeWork",
+    name: title,
+    ...(subject.name && subject.name !== title ? { alternateName: subject.name } : {}),
+    url: `https://lowbculture.com/anime/${subject.id}`,
+    ...(subject.date ? { datePublished: subject.date } : {}),
+    ...(subject.summary ? { description: subject.summary.slice(0, 220) } : {}),
+    ...(countValue && isAnime ? { numberOfEpisodes: countValue } : {}),
+    ...(subject.rating?.score && subject.rating.total
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: subject.rating.score,
+            bestRating: 10,
+            worstRating: 1,
+            ratingCount: subject.rating.total,
+          },
+        }
+      : {}),
+  };
+
   return (
     <div className="flex h-full flex-col">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
       {/* 操作条：纯 CSS 区分移动端与桌面端，消除 SSR 水合闪跳与重复关闭按钮 */}
       <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card/90 px-3 sm:px-4 backdrop-blur-md">
         <Link

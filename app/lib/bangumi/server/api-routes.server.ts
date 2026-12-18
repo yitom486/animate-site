@@ -20,6 +20,9 @@ export const BGM_API_ROUTES = {
   /** 人物 / 制作公司参与作品 */
   personSubjects: (id: string | number) => `/persons/${id}/subjects`,
 
+  /** 用户公开收藏（只读，无需 OAuth 登录） */
+  userCollections: (username: string) => `/users/${encodeURIComponent(username)}/collections`,
+
   /** 章节列表 */
   episodes: () => `/episodes`,
 

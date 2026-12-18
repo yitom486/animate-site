@@ -1,0 +1,47 @@
+{
+  "name": "亚域空间 · 动漫索引与每日放送",
+  "short_name": "亚域空间",
+  "description": "搜索动画、书籍、音乐、游戏与三次元作品，查看每日放送、季度导视、Bangumi 评分、漫展日历与本地追番单。",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fdf2f8",
+  "theme_color": "#db2777",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.ico",
+      "sizes": "48x48",
+      "type": "image/x-icon"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "每日放送",
+      "short_name": "放送",
+      "url": "/anime?type=2&view=calendar"
+    },
+    {
+      "name": "我的追番单",
+      "short_name": "追番单",
+      "url": "/watchlist"
+    },
+    {
+      "name": "季度新番导视",
+      "short_name": "季度导视",
+      "url": "/season"
+    },
+    {
+      "name": "动漫与漫展资讯",
+      "short_name": "资讯",
+      "url": "/news"
+    }
+  ]
+}

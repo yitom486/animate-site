@@ -3,8 +3,10 @@ import { Link } from "react-router";
 import {
   BookmarkCheck,
   CalendarDays,
+  CloudDownload,
   Download,
   Plus,
+  RefreshCw,
   Sparkles,
   Star,
   Trash2,
@@ -19,10 +21,12 @@ import { SUBJECT_TYPE } from "~/lib/bangumi/types";
 import {
   exportWatchlistJson,
   importWatchlistJson,
+  mergeWatchlistItems,
   removeWatchlistItem,
   stepWatchProgress,
   useWatchlistItems,
   WATCH_STATUS_LABEL,
+  type WatchlistItem,
   type WatchStatus,
 } from "~/lib/watchlist";
 import { cn } from "~/lib/utils";
@@ -44,7 +48,42 @@ export default function WatchlistPage() {
   const [filter, setFilter] = useState<"all" | WatchStatus>("all");
   const [drawerId, setDrawerId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [bgmUser, setBgmUser] = useState("");
+  const [bgmImporting, setBgmImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleImportBangumi = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = bgmUser.trim();
+    if (!trimmed) return;
+    setBgmImporting(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/bgm/collections?username=${encodeURIComponent(trimmed)}`);
+      const payload = (await res.json()) as {
+        items?: WatchlistItem[];
+        total?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(payload.error || `HTTP ${res.status}`);
+      }
+      const list = payload.items ?? [];
+      if (list.length === 0) {
+        setFeedback(`用户「${trimmed}」暂无可导入的公开动画收藏`);
+        return;
+      }
+      const { imported } = mergeWatchlistItems(list);
+      setFeedback(
+        `已从 Bangumi「${trimmed}」导入 ${imported} 部动画（公开收藏共 ${payload.total ?? imported} 部）`,
+      );
+      setBgmUser("");
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : "导入失败");
+    } finally {
+      setBgmImporting(false);
+    }
+  };
 
   const visibleItems = filter === "all" ? items : items.filter((item) => item.status === filter);
 
@@ -130,6 +169,40 @@ export default function WatchlistPage() {
             </Button>
           </div>
         </header>
+
+        {/* 免登录：按 Bangumi 用户名一键导入公开收藏 */}
+        <form
+          onSubmit={(e) => void handleImportBangumi(e)}
+          className="mt-5 flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card p-3.5 shadow-xs sm:flex-row sm:items-center sm:p-4"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+              <CloudDownload className="size-3.5 text-primary" />
+              <span>从 Bangumi 公开收藏一键导入（无需登录与密码）</span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              输入你的 Bangumi 用户名或 UID，读取最近 50 条公开动画收藏与集数进度合并到本机。
+            </p>
+          </div>
+          <div className="flex items-center gap-2 sm:w-80">
+            <input
+              type="text"
+              value={bgmUser}
+              onChange={(e) => setBgmUser(e.target.value)}
+              placeholder="输入 Bangumi 用户名 / UID"
+              className="h-9 min-w-0 flex-1 rounded-xl border border-border/80 bg-background px-3 text-base sm:text-xs text-foreground outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+            />
+            <Button
+              type="submit"
+              size="sm"
+              disabled={bgmImporting || !bgmUser.trim()}
+              className="h-9 shrink-0 gap-1.5 rounded-xl px-3.5 text-xs font-bold"
+            >
+              {bgmImporting ? <RefreshCw className="size-3.5 animate-spin" /> : null}
+              {bgmImporting ? "导入中" : "导入"}
+            </Button>
+          </div>
+        </form>
 
         {feedback ? (
           <div className="mt-4 rounded-xl border border-primary/25 bg-primary/10 px-4 py-2.5 text-xs font-medium text-primary">

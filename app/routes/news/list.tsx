@@ -80,8 +80,30 @@ export function meta() {
   return [{ title: "动漫与漫展资讯 · 亚域空间" }];
 }
 
+type NewsTopicFilter = "all" | "sequel" | "china_release" | "schedule_change";
+
+const NEWS_TOPIC_RULES: Array<{ id: Exclude<NewsTopicFilter, "all">; label: string; re: RegExp }> =
+  [
+    {
+      id: "sequel",
+      label: "续作官宣",
+      re: /(?:第[二三四五六七八九十2-9]季|续篇|续作|制作决定|动画化决定|完结篇|剧场版制作)/,
+    },
+    {
+      id: "china_release",
+      label: "国内引进·定档",
+      re: /(?:引进|内地|中国大陆|国内定档|院线上映|全国上映|B站|哔哩哔哩)/,
+    },
+    {
+      id: "schedule_change",
+      label: "延播·停播",
+      re: /(?:延期|停播|延播|顺延|推迟|休刊)/,
+    },
+  ];
+
 export default function NewsListPage({ loaderData: { feed, channel } }: Route.ComponentProps) {
   const [selectedCity, setSelectedCity] = useState<string>("all");
+  const [selectedTopic, setSelectedTopic] = useState<NewsTopicFilter>("all");
 
   const cityStats = useMemo(() => {
     const counts = new Map<string, number>();
@@ -95,19 +117,45 @@ export default function NewsListPage({ loaderData: { feed, channel } }: Route.Co
       .slice(0, 12);
   }, [feed.items]);
 
+  const topicStats = useMemo(() => {
+    if (channel === "events") return [];
+    return NEWS_TOPIC_RULES.map((rule) => ({
+      ...rule,
+      count: feed.items.filter(
+        (item) => item.channel === "anime" && rule.re.test(`${item.title} ${item.excerpt ?? ""}`),
+      ).length,
+    })).filter((r) => r.count > 0);
+  }, [channel, feed.items]);
+
   const activeCity =
     selectedCity !== "all" && cityStats.some(([city]) => city === selectedCity)
       ? selectedCity
       : "all";
 
+  const activeTopic =
+    selectedTopic !== "all" && topicStats.some((t) => t.id === selectedTopic)
+      ? selectedTopic
+      : "all";
+
   const visibleItems = useMemo(() => {
-    if (activeCity === "all") return feed.items;
-    return feed.items.filter(
-      (item) =>
-        item.channel === "events" &&
-        extractEventCity(parseNewsItemMeta(item).location) === activeCity,
-    );
-  }, [activeCity, feed.items]);
+    let list = feed.items;
+    if (activeCity !== "all") {
+      list = list.filter(
+        (item) =>
+          item.channel === "events" &&
+          extractEventCity(parseNewsItemMeta(item).location) === activeCity,
+      );
+    }
+    if (activeTopic !== "all") {
+      const rule = NEWS_TOPIC_RULES.find((r) => r.id === activeTopic);
+      if (rule) {
+        list = list.filter(
+          (item) => item.channel === "anime" && rule.re.test(`${item.title} ${item.excerpt ?? ""}`),
+        );
+      }
+    }
+    return list;
+  }, [activeCity, activeTopic, feed.items]);
 
   return (
     <div className="celadon-page min-h-screen text-foreground">
@@ -159,6 +207,44 @@ export default function NewsListPage({ loaderData: { feed, channel } }: Route.Co
               );
             })}
           </nav>
+          {/* 动漫热点专题快捷打标（续作官宣 / 国内引进定档 / 延播动态） */}
+          {topicStats.length > 0 ? (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                <Sparkles className="size-3.5 text-primary" />
+                热点专题:
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedTopic("all")}
+                className={cn(
+                  "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                  activeTopic === "all"
+                    ? "border-primary bg-primary font-bold text-primary-foreground"
+                    : "border-border/70 bg-card text-muted-foreground hover:border-primary/40",
+                )}
+              >
+                全部
+              </button>
+              {topicStats.map((topic) => (
+                <button
+                  key={topic.id}
+                  type="button"
+                  onClick={() => setSelectedTopic(topic.id)}
+                  className={cn(
+                    "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                    activeTopic === topic.id
+                      ? "border-primary bg-primary font-bold text-primary-foreground"
+                      : "border-border/70 bg-card text-muted-foreground hover:border-primary/40",
+                  )}
+                >
+                  {topic.label}{" "}
+                  <span className="font-mono text-[10px] opacity-80">{topic.count}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           {/* 漫展城市快捷筛选条（含漫展条目时自动出现） */}
           {cityStats.length > 0 ? (
             <div className="mt-3 flex flex-wrap items-center gap-1.5 pt-1">

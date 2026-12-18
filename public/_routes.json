@@ -1,5 +1,12 @@
 {
   "version": 1,
   "include": ["/*"],
-  "exclude": ["/assets/*", "/data/bangumi-data/*", "/favicon.ico"]
+  "exclude": [
+    "/assets/*",
+    "/data/bangumi-data/*",
+    "/favicon.ico",
+    "/robots.txt",
+    "/manifest.webmanifest",
+    "/icon.svg"
+  ]
 }

@@ -153,6 +153,7 @@ function resolveHtmlTtlSeconds(
 }
 
 function isCacheablePublicApiPath(pathname: string): boolean {
+  if (pathname === "/sitemap.xml") return true;
   if (!pathname.startsWith("/api/")) return false;
   // /api/img 走专用 img 边缘缓存键；/api/anime/bilibili/* 带 no-store 与限流策略，不进共享响应缓存。
   if (pathname === "/api/img" || pathname.startsWith("/api/anime/bilibili/")) return false;
