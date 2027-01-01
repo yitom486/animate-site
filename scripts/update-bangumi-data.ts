@@ -1,11 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { parseShardYear } from "../app/lib/bangumi-data/shard-year";
 
 const SOURCE_URL = "https://cdn.jsdelivr.net/npm/bangumi-data@latest/dist/data.json";
 const BACKUP_URL =
   "https://raw.githubusercontent.com/bangumi-data/bangumi-data/master/dist/data.json";
 
 const OUTPUT_DIR = path.resolve(process.cwd(), "public/data/bangumi-data");
+const MANIFEST_PATH = path.resolve(process.cwd(), "app/lib/bangumi-data/shard-years.json");
 
 type RawSite = {
   site: string;
@@ -89,6 +91,12 @@ async function fetchRawData(): Promise<RawData> {
 }
 
 async function main() {
+  const args = process.argv.slice(2);
+  const onlyYear =
+    args.length === 2 && args[0] === "--year" && /^\d{4}$/.test(args[1]!) && Number(args[1]) >= 2010
+      ? args[1]
+      : undefined;
+  if (args.length && !onlyYear) throw Error("Usage: data:bangumi [--year YYYY (>=2010)]");
   await fs.mkdir(OUTPUT_DIR, { recursive: true });
 
   const raw = await fetchRawData();
@@ -119,19 +127,9 @@ async function main() {
 
     if (validSites.length === 0) continue;
 
-    // 计算年份分片
-    let year = "archive";
-    if (item.begin) {
-      const match = item.begin.match(/^(\d{4})/);
-      if (match) {
-        const y = parseInt(match[1], 10);
-        if (y >= 2010) {
-          year = String(y);
-        } else {
-          year = "archive";
-        }
-      }
-    }
+    // 与客户端使用相同的年份策略。
+    const year = parseShardYear(item.begin);
+    if (onlyYear && year !== onlyYear) continue;
 
     if (!shards[year]) {
       shards[year] = {};
@@ -148,6 +146,8 @@ async function main() {
 
   let totalMapped = 0;
   const shardKeys = Object.keys(shards).sort();
+  if (onlyYear && !shardKeys.length)
+    throw Error(`No entries for ${onlyYear}; existing shards unchanged`);
 
   for (const key of shardKeys) {
     const data = shards[key];
@@ -159,6 +159,14 @@ async function main() {
     const sizeKb = (Buffer.byteLength(jsonStr, "utf-8") / 1024).toFixed(1);
     console.log(`[bangumi-data] 写入分片 ${key}.json: ${count} 条目 (${sizeKb} KB)`);
   }
+
+  // The client only requests files that exist in this build, including retained
+  // historical shards when refreshing a single year.
+  const availableYears = (await fs.readdir(OUTPUT_DIR))
+    .filter((name) => /^(?:\d{4}|archive)\.json$/.test(name))
+    .map((name) => name.slice(0, -5))
+    .sort();
+  await fs.writeFile(MANIFEST_PATH, JSON.stringify(availableYears, null, 2) + "\n", "utf8");
 
   console.log(
     `[bangumi-data] 处理完成！共映射 ${totalMapped} 部番剧，生成 ${shardKeys.length} 个分片文件。`,

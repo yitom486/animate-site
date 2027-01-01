@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import type { BangumiDataItem, BangumiDataShard } from "./types";
+import { shardCandidates } from "./shard-year";
+import { findBangumiData } from "./find-item";
+import availableYears from "./shard-years.json";
+
+export { parseShardYear } from "./shard-year";
 
 // 客户端内存缓存：key 为 shard 名称（如 "2026", "2025", "archive"）
 const shardMemoryCache = new Map<string, BangumiDataShard>();
@@ -31,17 +36,6 @@ async function loadShard(shardName: string): Promise<BangumiDataShard | null> {
   return promise;
 }
 
-export function parseShardYear(dateStr?: string): string {
-  if (!dateStr) return "2026";
-  const match = dateStr.match(/^(\d{4})/);
-  if (match) {
-    const y = parseInt(match[1], 10);
-    if (y >= 2010 && y <= 2026) return String(y);
-    if (y < 2010) return "archive";
-  }
-  return "2026";
-}
-
 /**
  * 客户端异步获取条目在 bangumi-data 中的正版平台与下载映射
  * 0 服务端负担，水合后异步读取静态切片并强缓存
@@ -51,7 +45,7 @@ export function useBangumiData(subjectId?: string | number, date?: string) {
   const [loading, setLoading] = useState(true);
 
   const idStr = subjectId ? String(subjectId) : "";
-  const shardName = parseShardYear(date);
+  const candidateKey = shardCandidates(date, availableYears).join(",");
 
   useEffect(() => {
     if (!idStr) {
@@ -64,30 +58,13 @@ export function useBangumiData(subjectId?: string | number, date?: string) {
     setLoading(true);
 
     const checkShards = async () => {
-      // 1. 优先查目标年份
-      const primaryShard = await loadShard(shardName);
-      if (primaryShard && primaryShard[idStr]) {
-        if (isMounted) {
-          setData(primaryShard[idStr]);
-          setLoading(false);
-        }
-        return;
-      }
-
-      // 2. 若未命中且目标年份不是当季，尝试容错当季 2026 或 archive
-      if (shardName !== "2026") {
-        const currentShard = await loadShard("2026");
-        if (currentShard && currentShard[idStr]) {
-          if (isMounted) {
-            setData(currentShard[idStr]);
-            setLoading(false);
-          }
-          return;
-        }
-      }
-
+      const item = await findBangumiData(
+        idStr,
+        candidateKey ? candidateKey.split(",") : [],
+        loadShard,
+      );
       if (isMounted) {
-        setData(null);
+        setData(item);
         setLoading(false);
       }
     };
@@ -97,7 +74,7 @@ export function useBangumiData(subjectId?: string | number, date?: string) {
     return () => {
       isMounted = false;
     };
-  }, [idStr, shardName]);
+  }, [idStr, candidateKey]);
 
   return { data, loading };
 }

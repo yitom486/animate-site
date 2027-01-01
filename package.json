@@ -13,6 +13,7 @@
     "check:cache": "bun run scripts/check-cache.ts",
     "check:otel": "bun run scripts/check-otel.ts",
     "check:queries": "bun run scripts/check-client-queries.ts",
+    "check:bangumi-data": "bun run scripts/check-bangumi-data.ts",
     "check:bilibili": "bun run scripts/check-bilibili.ts",
     "check:bilibili-metadata": "bun run scripts/check-bilibili-metadata.ts",
     "check:news": "bun run scripts/check-news.ts",
